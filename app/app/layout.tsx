@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Asher Local AI",
-  description: "Private, on-box AI — Mac Studio M4 Max",
+  description: "Private AI running entirely on your Mac",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

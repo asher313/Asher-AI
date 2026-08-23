@@ -12,12 +12,16 @@
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { VISIBLE } from "@/lib/usecases";
+import tierInfo from "@/lib/tier.json";
 import { computeUsage } from "@/lib/context";
 import { SettingsMap, effectiveUseCase, loadSettings, resetUseCase, saveSettings } from "@/lib/settings";
 import { useLocalChat } from "@/lib/useLocalChat";
 import { newId, useConversations } from "@/lib/useConversations";
 
 export default function ChatPage() {
+  // Shown under the wordmark. Derived from the install, so it is true on
+  // whatever Mac this is running on rather than naming one machine.
+  const tierLabel = `${tierInfo.tier} GB · local`;
   const { messages, status, error, send, stop, setMessages } = useLocalChat();
   const { conversations, activeId, setActiveId, upsert, remove } = useConversations();
 
@@ -270,7 +274,7 @@ export default function ChatPage() {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">✦</span> Asher&nbsp;AI
-          <span className="brand-sub">Mac Studio · local</span>
+          <span className="brand-sub">{tierLabel}</span>
         </div>
         <button className="new-chat" onClick={newChat}>+ New chat</button>
 
@@ -494,7 +498,7 @@ export default function ChatPage() {
                 type="button"
                 className={`tune-btn web-btn ${ragOn ? "on" : ""}`}
                 onClick={() => setRagOn(!ragOn)}
-                title={ragOn ? "Vault retrieval ON — answers cite your second brain" : "Vault retrieval OFF"}
+                title={ragOn ? "Knowledge search ON — answers cite your own notes" : "Knowledge search OFF"}
               >
                 📚 Vault{ragOn ? " ✓" : ""}
               </button>

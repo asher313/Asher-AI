@@ -140,7 +140,7 @@ export async function POST(req: NextRequest) {
   let ragUsed = false;
   if (overrides?.rag) {
     const lastUser = [...finalMessages].reverse().find((m) => m.role === "user");
-    let block = "Vault retrieval ran but found no relevant excerpts for this query.";
+    let block = "Knowledge search ran but found no relevant excerpts for this query.";
     if (lastUser) {
       try {
         const r = await fetch(`${RAG_BASE}/query`, {
@@ -152,7 +152,7 @@ export async function POST(req: NextRequest) {
         const results = (r.results ?? []).filter((x: { score: number }) => x.score > 0.35);
         if (results.length) {
           block =
-            `Relevant excerpts from Asher's knowledge vault:\n\n` +
+            `Relevant excerpts from your knowledge base:\n\n` +
             results
               .map((x: { source: string; text: string }, i: number) => `[${i + 1}] (${x.source})\n${x.text}`)
               .join("\n\n") +
@@ -160,12 +160,12 @@ export async function POST(req: NextRequest) {
           ragUsed = true;
         }
       } catch {
-        block = "Vault retrieval is enabled but the retrieval service did not respond.";
+        block = "Knowledge search is enabled but the retrieval service did not respond.";
       }
     }
     injectBeforeLastUser(
       finalMessages,
-      `[VAULT RETRIEVAL — ENABLED] ${DISREGARD_DENIALS}\n\n${block}`,
+      `[KNOWLEDGE SEARCH — ENABLED] ${DISREGARD_DENIALS}\n\n${block}`,
     );
   }
 

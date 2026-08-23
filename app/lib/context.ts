@@ -58,7 +58,7 @@ export function computeUsage(u: UsageInput): Usage {
     level = "warn";
     message =
       "Attached document exceeds the attachment limit — only its beginning is included. " +
-      "For full-document questions, add it to the vault index and use 📚 instead.";
+      "For full-document questions, add it to your knowledge base and use 📚 instead.";
   }
   if (pct >= 100) {
     level = "over";
