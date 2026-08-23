@@ -1,0 +1,8 @@
+{
+  "tier": "36",
+  "general":    { "model": "mlx-community/Qwen3-30B-A3B-Instruct-2507-4bit", "label": "Qwen3-30B-A3B (MoE)" },
+  "fast":       { "model": "mlx-community/Qwen3-4B-Instruct-2507-4bit", "label": "Qwen3-4B Instruct" },
+  "coder":      { "model": "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit", "label": "Qwen2.5-Coder-7B", "heavy": false },
+  "unfiltered": { "model": "orcarouter/Qwen3.8-27B-Uncensored-MLX", "label": "Qwen3.8-27B Uncensored", "heavy": true },
+  "contextTokens": 32768
+}

@@ -1,0 +1,35 @@
+# ── secrets — NEVER commit ───────────────────────────────────────────────
+.env
+.env.local
+*.env
+!.env.local.example
+servers/litellm/.env
+
+# ── generated at install time ────────────────────────────────────────────
+app/lib/tier.json.local
+config/heavy-lanes
+.install-state
+
+# ── build output / deps ──────────────────────────────────────────────────
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+
+# ── models (tens of GB — always downloaded, never vendored) ──────────────
+models/
+*.safetensors
+*.gguf
+*.bin
+
+# ── macOS ────────────────────────────────────────────────────────────────
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# ── logs / scratch ───────────────────────────────────────────────────────
+*.log
+logs/
