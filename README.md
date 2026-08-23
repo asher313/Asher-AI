@@ -121,6 +121,20 @@ You never have to think about this — the app handles it and tells you what it'
 
 ---
 
+## Chat with your own notes
+
+Point it at any folder of notes and it becomes searchable by the AI:
+
+```bash
+~/ai-lab/bin/index-notes.sh ~/Documents/Notes
+```
+
+Then turn on the **📚** button in the app and ask questions about them. Answers cite the file they came from. Works with `.md`, `.txt`, `.org`, `.rst` — Obsidian vaults, Bear exports, plain folders, anything.
+
+Re-run it whenever you add or change notes. Nothing is uploaded; the index lives on your Mac.
+
+---
+
 ## Everyday commands
 
 ```bash
@@ -128,6 +142,7 @@ You never have to think about this — the app handles it and tells you what it'
 ~/ai-lab/bin/stop-all.sh     # shut down, free the memory
 ~/ai-lab/bin/start-all.sh    # bring it back
 ~/ai-lab/bin/lane.sh coder on    # start the coding model
+~/ai-lab/bin/index-notes.sh <dir>  # make a folder of notes searchable
 ~/ai-lab/bin/restore.sh      # fix "not registered" errors
 ```
 
@@ -152,6 +167,8 @@ Worth re-checking every couple of months; open-weight models move fast.
 | First message takes 30–60s | Normal. The model is loading into memory. Later messages are instant. |
 | Install failed partway | Just re-run `./install.sh` — it resumes and keeps finished downloads. |
 | Want it gone | `./install.sh --uninstall` |
+
+**[Full troubleshooting guide →](docs/troubleshooting.md)** — every problem hit during the original build, with its fix.
 
 Logs live in `~/Library/Logs/ai/`.
 

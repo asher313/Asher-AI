@@ -535,6 +535,10 @@ cat <<EOF
               ${DIM}(or go to http://localhost:3200)${R}
               Drag it to your Dock — that's your button.
 
+  ${B}Chat with your own notes${R}
+    ~/ai-lab/bin/index-notes.sh ~/Documents/Notes
+              ${DIM}then turn on the 📚 button in the app${R}
+
   ${B}Everyday commands${R}
     ~/ai-lab/bin/status.sh        is everything healthy?
     ~/ai-lab/bin/stop-all.sh      shut the AI down, free the memory
