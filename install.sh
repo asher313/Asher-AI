@@ -39,13 +39,32 @@ step()  { print -r -- ""; print -r -- "${B}${CYN}▸ $*${R}"; }
 ok()    { print -r -- "  ${GRN}✓${R} $*"; }
 warn()  { print -r -- "  ${YLW}!${R} $*"; }
 die()   { print -r -- ""; print -r -- "  ${RED}✗ $*${R}"; print -r -- ""; exit 1; }
+# Is there a human at the keyboard? If not we must NOT invent an answer — an
+# unattended run could start a 40 GB download nobody approved.
+# Probe the terminal rather than stat it: /dev/tty can exist and still be
+# unopenable (sandboxes, CI, `curl | sh`), and a blind read there hangs forever.
+INTERACTIVE=0
+TTY_OK=0
+if { : < /dev/tty; } 2>/dev/null; then TTY_OK=1; fi
+if [[ -t 0 ]] || (( TTY_OK )); then INTERACTIVE=1; fi
+
 ask() {  # ask "Question?" "default"  -> echoes answer
-  local q="$1" def="${2:-Y}" reply
+  local q="$1" def="${2:-y}" reply
   if (( AUTO_YES )); then print -r -- "$def"; return; fi
-  printf "  %s [%s]: " "$q" "$def" > /dev/tty
-  read -r reply < /dev/tty
+  if (( ! INTERACTIVE )); then
+    print -r -- "__NOTTY__"; return
+  fi
+  if (( TTY_OK )); then
+    printf "  %s [%s]: " "$q" "$def" > /dev/tty
+    read -r reply < /dev/tty || reply=""
+  else
+    printf "  %s [%s]: " "$q" "$def"
+    read -r reply || reply=""
+  fi
   print -r -- "${reply:-$def}"
 }
+# Turn an answer into a decision. Anything that isn't a clear yes is a no.
+confirm() { local a; a="$(ask "$1" "${2:-y}")"; [[ "$a" == y* || "$a" == Y* ]] }
 mark() { print -r -- "$1" >> "$STATE"; }
 done_before() { [[ -f "$STATE" ]] && grep -qx "$1" "$STATE"; }
 
@@ -134,6 +153,14 @@ fi
 source "$REPO_DIR/config/tiers.sh"
 apply_tier "$TIER"
 
+if [[ -d "$LAB/.venv" || -f "$LA/com.asher.litellm.plist" ]]; then
+  say ""
+  warn "Asher AI is already installed on this Mac."
+  say  "    Continuing will update it in place: models for this tier are added,"
+  say  "    services are re-registered, and the app is rebuilt."
+  say  "    Your chats, projects, skills and gateway key are kept."
+fi
+
 say ""
 say "  ${B}Your configuration — Tier ${TIER} GB${R}"
 say "  ${DIM}────────────────────────────────────────────────────────────${R}"
@@ -151,8 +178,15 @@ if (( DISK_FREE_GB < NEED_DISK )); then
     Free up space and re-run — the installer resumes where it stopped."
 fi
 
-a=$(ask "Continue with this configuration? (y/n)" "y")
-[[ "$a" == y* || "$a" == Y* ]] || { say "  Cancelled. Nothing was changed."; exit 0; }
+if (( ! INTERACTIVE && ! AUTO_YES )); then
+  die "This installer needs to ask you a couple of questions, but there's no
+    terminal attached. Run it directly:
+        ./install.sh
+    or, to accept every default without prompting:
+        ./install.sh --yes"
+fi
+confirm "Continue with this configuration? (y/n)" "y" \
+  || { say "  Cancelled. Nothing was changed."; exit 0; }
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  2. PREREQUISITES
@@ -169,8 +203,8 @@ fi
 ok "Command Line Tools"
 
 if ! command -v brew >/dev/null 2>&1; then
-  a=$(ask "Homebrew is not installed. Install it now? (y/n)" "y")
-  [[ "$a" == y* ]] || die "Homebrew is required to install Node and uv."
+  confirm "Homebrew is not installed. Install it now? (y/n)" "y" \
+    || die "Homebrew is required to install Node and uv."
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
     || die "Homebrew installation failed."
   eval "$(/opt/homebrew/bin/brew shellenv)"
