@@ -5,6 +5,7 @@
 #
 #  Usage:   ./install.sh              install or update in place
 #           ./install.sh --yes        no questions, accept the defaults
+#           ./install.sh --check      run the checks only, write nothing
 #           ./install.sh --skip-model don't download or rebuild model weights
 #           ./install.sh --uninstall  remove the services and the launcher app
 #
@@ -24,7 +25,7 @@ VENV="$LAB/.venv"
 PY_VERSION="3.12"
 SERVICES=(model litellm rag chat-ui)
 
-AUTO_YES=0; DO_UNINSTALL=0; SKIP_MODEL=0
+AUTO_YES=0; DO_UNINSTALL=0; SKIP_MODEL=0; CHECK_ONLY=0
 
 if [[ -t 1 ]]; then
   B=$'\e[1m'; DIM=$'\e[2m'; R=$'\e[0m'; GRN=$'\e[32m'; YLW=$'\e[33m'; RED=$'\e[31m'; CYN=$'\e[36m'
@@ -58,6 +59,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --yes|-y)    AUTO_YES=1 ;;
     --skip-model) SKIP_MODEL=1 ;;
+    --check)     CHECK_ONLY=1 ;;
     --uninstall) DO_UNINSTALL=1 ;;
     -h|--help)   sed -n '3,15p' "$0"; exit 0 ;;
     *) die "Unknown option: $1" ;;
@@ -115,6 +117,14 @@ say "  ${DIM}chosen in${R}    config/model.env — this installer never changes 
 say ""
 [[ -d "$VENV" ]] && warn "Asher AI is already installed; this updates it in place."
 confirm "Continue?" || { say "  Cancelled. Nothing was changed."; exit 0; }
+
+# Everything above this line only reads. --check stops here, so you can see
+# what this Mac is and what the installer found before anything is written.
+if (( CHECK_ONLY )); then
+  say ""
+  ok "Checks passed. Nothing was written. Re-run without --check to install."
+  exit 0
+fi
 
 # ── 2. prerequisites ─────────────────────────────────────────────────────────
 step "Installing prerequisites"
