@@ -1,11 +1,16 @@
-# Synaptic Ember
+# The icon
 
-A movement for objects that glow from within. Synaptic Ember holds that intelligence — real, working intelligence — does not announce itself with noise; it radiates quietly from a single point of heat in a vast, disciplined darkness. The canvas is deep space rendered as material: near-black warmed by carbon browns, never cold, never flat. Against it, one ember — a four-pointed spark — burns in terracotta and cream, the only living thing in the frame. Everything else exists to orbit it.
+An original machine face in dark chrome, lit by one red eye. The mood is 1980s and 90s killer-robot cinema; the drawing is our own and uses no film artwork or logo.
 
-Form is instrumentation. Concentric rings, calibration ticks, dashed arcs and node-points borrow the visual grammar of flight instruments and deep-space telemetry — the language of systems built by people who cannot afford error. These marks are fine, thin, almost reluctant; they accumulate meaning through patient repetition, hundreds of small strokes placed with the exactness of an horologist laying out a movement. Nothing decorative survives. Every tick implies measurement; every node implies connection; every arc implies motion held in check.
+- **One shape.** A skull silhouette and one bright eye still read at 16 px. Panel seams and the instrument ring are a reward for looking at it large.
+- **Asymmetry is the motion.** Half the face falls into shadow with a red rim; the lit eye throws a beam across the frame.
+- **The glint is ✦**, the mark used throughout the app.
 
-Color is thermal hierarchy. The darkness carries two temperatures of near-black so the field itself has depth. The ember carries three: terracotta at the edge, ochre at the shoulder, cream-white at the core — heat mapped honestly, as a sensor would see it. No other hues are permitted. Restraint is what makes the single warm gradient feel volcanic.
+| File | Use |
+|---|---|
+| `assets/icon/full.svg` | The master. Everything else is rendered from these three. |
+| `assets/icon/base.svg`, `glow.svg` | The face with its eye off, and the light alone. `desktop/dock-*.png` are these at 512 px; the app layers them to animate the Dock icon. |
+| `assets/asher-ai-icon.icns`, `.png` | The app icon in Finder and the Dock. |
+| `app/app/icon.png` | The browser tab. |
 
-Composition is gravitational. Perfect radial symmetry, dead-center mass, with asymmetry introduced only in the orbital details — a node here, a broken arc there — the way real systems bear the fingerprints of their maker. Scale steps in strict ratios from core to rim so the eye falls inward and cannot leave. Negative space is not empty; it is the vacuum that makes the ember legible.
-
-The final object must look labored over — the product of countless hours of master-level execution, every curve supersampled to glass smoothness, every alignment checked and rechecked with painstaking attention. It should read simultaneously as an instrument face from a ship that does not exist and as a jewel: meticulously crafted, quietly powerful, unmistakably the work of someone at the absolute top of their field.
+The artwork sits on Apple's icon grid: an 824 px rounded square centred in 1024 px.

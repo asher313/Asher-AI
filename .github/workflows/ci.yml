@@ -25,8 +25,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip, cache-dependency-path: tests/requirements.txt }
       - run: pip install -r tests/requirements.txt
-      - run: pytest -q tests
       - run: sudo apt-get update -q && sudo apt-get install -yq zsh
+      - run: pytest -q tests
       - name: Shell syntax
         run: for f in install.sh bin/*.sh; do zsh -n "$f"; done
 
@@ -36,6 +36,6 @@ jobs:
       - name: Files the installer needs are tracked
         run: |
           for f in config/model.env servers/litellm/config.yaml requirements.lock \
-                   launchd/com.asher.model.plist app-launcher/asher-ai-control.applescript; do
+                   launchd/com.asher.model.plist launchd/com.asher.guard.plist desktop/main.swift desktop/screen.html desktop/Info.plist desktop/dock-base.png desktop/dock-glow.png; do
             git ls-files --error-unmatch "$f" > /dev/null
           done

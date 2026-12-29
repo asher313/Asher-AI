@@ -1,16 +1,24 @@
 #!/bin/zsh
-# stop-all.sh — Stop Asher AI and free the memory. bootout unloads the agent
-# (KeepAlive would otherwise respawn a killed PID). Idempotent.
+# stop-all.sh — Stop Asher AI and free the memory. Idempotent. Touches only the
+# four com.asher.* services, by name.
+#
+# bootout returns before a 16 GB model has finished unloading, so this waits for
+# launchd to forget each job. Exit 0 means they are really gone; 1 means not.
 set -u
-U=$(id -u)
-SERVICES=(chat-ui litellm rag model)
+source "$HOME/ai-lab/bin/_stack.sh"
+[[ -n "${ASHER_LOCK_HELD:-}" ]] || stack_lock   # guard.sh already holds it
 echo "── Asher AI · stop ─────────────────────────"
-for s in $SERVICES; do
+for s in chat-ui litellm rag model; do
   launchctl bootout "gui/$U/com.asher.$s" 2>/dev/null \
-    && echo "  stopped   com.asher.$s" || echo "  (idle)    com.asher.$s"
+    && echo "  stopping  com.asher.$s" || echo "  (idle)    com.asher.$s"
 done
-sleep 2
-open_ports=$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk '$9 ~ /:(8200|4000|3200|8800)$/ {print $9}' | sort -u | tr '\n' ' ')
-[[ -z "$open_ports" ]] && echo "  all ports closed ✓  (~18 GB freed as the model unloads)" || echo "  still open: $open_ports"
+left=()
+for i in {1..80}; do
+  left=()
+  for s in $SERVICES; do registered $s && left+=("com.asher.$s"); done
+  (( ${#left} )) || break
+  sleep 0.5
+done
+if (( ${#left} )); then echo "  STILL RUNNING: $left"; else echo "  all stopped ✓  (~18 GB freed)"; fi
 echo "────────────────────────────────────────────"
-exit 0
+(( ${#left} == 0 ))

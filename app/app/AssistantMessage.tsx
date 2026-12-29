@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { copyText } from "@/lib/desktop";
 import type { Msg } from "@/lib/useLocalChat";
 
 const PLUGINS = [remarkGfm];
@@ -22,7 +23,7 @@ function CopyButton({ text }: { text: string }) {
   async function copy() {
     clearTimeout(timer.current);
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setState("copied");
     } catch {
       setState("failed");

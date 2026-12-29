@@ -1,0 +1,14 @@
+name: Desktop app
+# macOS minutes cost ten times Linux ones, so this runs only when the app changes.
+on:
+  pull_request:
+    paths: [desktop/**, bin/build-app.sh, assets/**, .github/workflows/desktop.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bin/build-app.sh "$PWD" "$RUNNER_TEMP/Asher AI.app"

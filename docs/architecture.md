@@ -76,6 +76,9 @@ The stream is piped with `new Response(upstream.body)` — no re-encoding, no bu
 
 | File | What it is |
 |---|---|
+| `desktop/main.swift` | The desktop app: window, start-up screen, shutdown. Runs the scripts in `bin/`, never its own copy of them. |
+| `bin/guard.sh` | Stops the services if the app is force quit or crashes. |
+| `app/lib/conversationStore.ts` | Chat history on disk, shared by the app and the browser. |
 | `config/model.env` | **The model, in one place.** The installer reads it and never writes it. |
 | `app/lib/model.json` | Generated from `config/model.env` at install. The UI's only source for the model's name. |
 | `app/lib/usecases.ts` | Use case → system prompt + parameters. |
@@ -88,6 +91,20 @@ The stream is piped with `new Response(upstream.body)` — no re-encoding, no bu
 | `rag/app.py` | The knowledge service: embedded Qdrant, embeddings, reranking. |
 | `bin/index_notes.py` | The indexer. Replaces edited notes, forgets deleted ones. |
 | `install.sh` | Hardware checks → venv → model → app → launchd → verify. |
+
+---
+
+## Starting and stopping
+
+Closing the app has to free 16 GB every time, so each way it could appear to and not do so is handled:
+
+- **Nothing respawns.** The launchd jobs have `RunAtLoad=false` and no `KeepAlive`.
+- **`bootout` returns early.** `stop-all.sh` waits until launchd no longer knows the jobs and exits 1 if any remain; the app then says so instead of quitting quietly.
+- **Close and reopen.** Starting and stopping take one kernel file lock, so a start waits for a stop to finish.
+- **Force Quit and crashes.** An app cannot clean up after `SIGKILL`. `start-all.sh` records the app's pid and arms `com.asher.guard`, a separate launchd job that waits for that pid to go.
+- **A service that dies while loading.** `start-all.sh` checks the job is still running, so a failure shows in seconds, not after the three-minute limit.
+
+Started from Terminal, the guard is not armed and the stack runs until `stop-all.sh`.
 
 ---
 
@@ -157,5 +174,5 @@ Roughly in order of value:
 1. **Agent mode** — a tool loop: model returns `tool_calls` → execute → append a `tool` message → repeat with a hard iteration cap. Start with the two tools that already exist (knowledge search, web search).
 2. **Tracing** — every model call into a local viewer, before letting a loop take actions.
 3. **Vision** — message `content` becomes an array of parts. This is the one place the simple string model breaks, and the current model is text only.
-4. **Real persistence** — conversations live in `localStorage` today. SQLite gets you history that survives a cleared browser.
+4. **Real persistence** — conversations are one JSON file each, all read at once. SQLite would add search and scale past a few thousand.
 5. **Remote access** — Tailscale Serve puts the app on your phone with no public exposure. Set `ASHER_ALLOWED_HOSTS` when you do.

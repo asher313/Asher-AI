@@ -74,7 +74,7 @@ export function gatewayErrorMessage(
   if (/connect|refused|unreachable|timed? ?out/i.test(detail)) {
     return useCase.lane
       ? `The ${useCase.label} model isn't running. Open the model picker and click Start.`
-      : "The model isn't responding. Open the Asher AI app and choose Start.";
+      : "The model isn't responding. Open Asher AI, or choose Restart Services from its menu.";
   }
   return `Gateway error ${status}: ${detail.slice(0, 300) || "no details given"}`;
 }

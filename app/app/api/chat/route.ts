@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
   if (upstream instanceof Error) {
     if (req.signal.aborted) return new Response(null, { status: 499 });
     return Response.json(
-      { error: "The gateway isn't running. Open Asher AI.app and choose Start." },
+      { error: "The gateway isn't running. Open Asher AI, or choose Restart Services from its menu." },
       { status: 502 },
     );
   }

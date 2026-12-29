@@ -7,7 +7,7 @@
 #           ./install.sh --yes        no questions, accept the defaults
 #           ./install.sh --check      run the checks only, write nothing
 #           ./install.sh --skip-model don't download or rebuild model weights
-#           ./install.sh --uninstall  remove the services and the launcher app
+#           ./install.sh --uninstall  remove the services and the app
 #
 #  Safe to re-run: every step is idempotent, and your chats, projects, skills,
 #  notes index and gateway key are kept. The model is chosen in
@@ -23,7 +23,7 @@ LA="$HOME/Library/LaunchAgents"
 STATE="$LAB/.install-state"
 VENV="$LAB/.venv"
 PY_VERSION="3.12"
-SERVICES=(model litellm rag chat-ui)
+SERVICES=(guard model litellm rag chat-ui)
 
 AUTO_YES=0; DO_UNINSTALL=0; SKIP_MODEL=0; CHECK_ONLY=0
 
@@ -74,15 +74,34 @@ cat <<'BANNER'
 
 BANNER
 
+# The launcher earlier versions installed was an AppleScript applet.
+is_ours() {
+  local id
+  id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null)"
+  [[ "$id" == com.asher.desktop || -f "$1/Contents/Resources/Scripts/main.scpt" ]]
+}
+
+# Ask a running copy to quit, which also stops its services. Matched by full
+# path, so nothing else that happens to be called Asher AI is touched.
+quit_app() {
+  local pat="^($HOME)?/Applications/Asher AI\\.app/Contents/MacOS/" i
+  pkill -TERM -f "$pat" 2>/dev/null || return 0
+  for i in {1..60}; do pgrep -f "$pat" >/dev/null || return 0; sleep 1; done
+  die "Asher AI is still open. Quit it, then re-run."
+}
+
 # ── uninstall ────────────────────────────────────────────────────────────────
 if (( DO_UNINSTALL )); then
   step "Uninstalling"
+  quit_app
   for s in $SERVICES; do
     launchctl bootout "gui/$(id -u)/com.asher.$s" 2>/dev/null && ok "stopped com.asher.$s"
     rm -f "$LA/com.asher.$s.plist"
   done
-  rm -rf "$HOME/Applications/Asher AI.app"
-  ok "Removed the services and the launcher app."
+  for a in "/Applications/Asher AI.app" "$HOME/Applications/Asher AI.app"; do
+    is_ours "$a" && rm -rf "$a"
+  done
+  ok "Removed the services and the app."
   say ""
   say "  Left in place — delete by hand if you want the space back:"
   say "    $LAB                      your chats, projects, skills, notes index, config"
@@ -254,6 +273,7 @@ ok "App built"
 
 # ── 9. services ──────────────────────────────────────────────────────────────
 step "Registering background services"
+quit_app
 # Nothing starts at login: RunAtLoad=false and no KeepAlive on every job.
 # Asher AI.app is the only on/off switch, so the model never holds memory
 # you didn't ask it to hold.
@@ -287,20 +307,22 @@ else
   ok "Registered, idle until you start them"
 fi
 
-# ── 10. the launcher app ─────────────────────────────────────────────────────
-step "Creating Asher AI.app"
-mkdir -p "$HOME/Applications"
-APP="$HOME/Applications/Asher AI.app"
-rm -rf "$APP"
-if osacompile -o "$APP" "$REPO_DIR/app-launcher/asher-ai-control.applescript" 2>/dev/null; then
-  [[ -f "$REPO_DIR/assets/asher-ai-icon.icns" ]] && cp "$REPO_DIR/assets/asher-ai-icon.icns" "$APP/Contents/Resources/applet.icns"
-  /usr/libexec/PlistBuddy -c "Set :LSUIElement bool false" "$APP/Contents/Info.plist" 2>/dev/null || true
-  xattr -cr "$APP" 2>/dev/null || true
-  codesign --force --deep --sign - "$APP" 2>/dev/null || true
-  ok "$APP"
-else
-  warn "Could not build the launcher app — bin/start-all.sh and http://localhost:3200 still work."
+# ── 10. the desktop app ──────────────────────────────────────────────────────
+step "Building Asher AI.app"
+# /Applications is the folder Finder and Launchpad show. An account without
+# admin rights cannot write there and gets its own Applications folder instead.
+if [[ -w /Applications ]]; then APPDIR=/Applications; else APPDIR="$HOME/Applications"; mkdir -p "$APPDIR"; fi
+APP="$APPDIR/Asher AI.app"
+if [[ -e "$APP" ]] && ! is_ours "$APP"; then
+  die "$APP exists and is not from this installer. Move it away and re-run."
 fi
+"$REPO_DIR/bin/build-app.sh" "$REPO_DIR" "$APP" || die "The desktop app did not compile. If macOS was just updated, run
+    xcode-select --install and try again. Your previous app is untouched."
+# One app, not two: remove the copy earlier versions put in ~/Applications.
+OLD="$HOME/Applications/Asher AI.app"
+if [[ "$OLD" != "$APP" ]] && is_ours "$OLD"; then rm -rf "$OLD"; ok "Removed the old launcher in ~/Applications"; fi
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" 2>/dev/null || true
+ok "$APP"
 
 # ── 11. verify ───────────────────────────────────────────────────────────────
 mark "installed:$(date +%F)"
@@ -327,12 +349,15 @@ if (( ! FAILED )); then
 fi
 
 say ""
+# The checks started the services without the app. Stop them, so that nothing is
+# left running that closing the app would not stop.
+"$LAB/bin/stop-all.sh" >/dev/null 2>&1 || warn "Some services are still running: ~/ai-lab/bin/stop-all.sh"
 (( FAILED )) && say "  ${YLW}${B}! Installed, but some checks did not pass.${R}  Run ~/ai-lab/bin/status.sh" \
-             || say "  ${GRN}${B}✓ Asher AI is installed and running.${R}"
+             || say "  ${GRN}${B}✓ Asher AI is installed.${R}"
 cat <<EOF
 
   ${B}Open it${R}      Asher AI in your Applications folder — drag it to the Dock.
-               ${DIM}Quitting the app stops the model and frees the memory.${R}
+               ${DIM}Closing the window stops the services and frees the memory.${R}
 
   ${B}Your notes${R}   ~/ai-lab/bin/index-notes.sh ~/path/to/notes
                ${DIM}then turn on 📚 in the app${R}

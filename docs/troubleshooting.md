@@ -41,6 +41,26 @@ If `status.sh` shows the model healthy, the request was rejected rather than unr
 
 ---
 
+## The desktop app
+
+### It says it could not start
+
+The screen names the service that stopped and its log. **Try again** does a clean stop and start. The same thing from Terminal: `~/ai-lab/bin/restart-all.sh`.
+
+### Is anything still running after I closed it?
+
+```bash
+~/ai-lab/bin/status.sh
+```
+
+Every service should read `not registered`. If the app was force quit, `~/Library/Logs/ai/guard.out.log` records the clean-up.
+
+### My older chats are not in the app
+
+They are still in the browser you used before. With the app open, visit `http://localhost:3200` once in that browser; they are copied to disk and appear in the app after ⌘R.
+
+---
+
 ## Speed
 
 ### Everything got slow

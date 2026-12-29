@@ -40,6 +40,7 @@ body { background: var(--bg); color: var(--text); font: 15px/1.65 var(--sans); }
   .conv:not(:hover):not(:focus-within) .conv-del { opacity: 0; }
 }
 .conv-del:hover { color: var(--error); }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
 .conv-empty { color: var(--dim); font-size: 12px; padding: 8px 10px; }
 
 /* Projects */
@@ -411,3 +412,9 @@ body { background: var(--bg); color: var(--text); font: 15px/1.65 var(--sans); }
 
 /* Hairlines everywhere a border was structural rather than stateful */
 .sidebar-foot, .md pre, .md th, .md td, .chip { border-color: var(--hairline); }
+
+/* In the desktop app the page fills the window, title bar included. Leave room
+   for the window buttons; the strip above is what you drag the window by. */
+[data-shell="desktop"] .sidebar { padding-top: 38px; }
+[data-shell="desktop"] .main { padding-top: 28px; }
+[data-shell="desktop"] .drawer { padding-top: 38px; }
