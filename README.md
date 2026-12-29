@@ -75,6 +75,7 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 | Open it | The services start, with progress on screen, and the chat appears when the model answers. |
 | Close the window, ⌘Q, or log out | A reply in progress is saved, the services stop, and the app exits once they are really gone. |
 | Force Quit it, or it crashes | `bin/guard.sh`, which launchd runs outside the app, notices within a second and stops the services. |
+| Look at the Dock | The eye in the icon pulses while the app is starting or replying, goes dark while it shuts down, and is still otherwise. **Depth and motion** and Reduce Motion turn the pulsing off. |
 | Hide it (⌘H) or minimise it (⌘M) | Everything keeps running. |
 
 The chat is still at `http://localhost:3200` in a browser while the app is open, and both show the same history: chats are files in `~/ai-lab/data/conversations`. Chats from before that are copied over the first time you open that address in the browser that holds them. Tune settings and the theme are kept separately by the app and by each browser.

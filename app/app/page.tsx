@@ -18,7 +18,7 @@ import { SettingsMap, effectiveUseCase, loadSettings, resetUseCase, saveSettings
 import { useLocalChat } from "@/lib/useLocalChat";
 import { THEMES, useTheme } from "@/lib/theme";
 import { StatusRail } from "./StatusRail";
-import { inDesktopApp, restartServices } from "@/lib/desktop";
+import { inDesktopApp, reportBusy, restartServices } from "@/lib/desktop";
 import { newId, useConversations } from "@/lib/useConversations";
 
 export default function ChatPage() {
@@ -145,6 +145,7 @@ export default function ChatPage() {
 
   const active = useMemo(() => effectiveUseCase(useCaseId, settings), [useCaseId, settings]);
   const streaming = status === "streaming";
+  useEffect(() => reportBusy(streaming && effects === "full"), [streaming, effects]);
   const modified = !!settings[useCaseId];
 
   // Project knowledge size (for the context meter) — refetch when project changes
