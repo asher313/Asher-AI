@@ -101,6 +101,9 @@ DISK_FREE_GB=$(df -g / | awk 'NR==2 {print $4}')
 ok "$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo 'Apple Silicon')"
 ok "${RAM_GB} GB unified memory · macOS $MACOS · ${DISK_FREE_GB} GB free"
 
+[[ -f "$REPO_DIR/config/model.env" ]] || die "config/model.env is missing from this copy of the repository.
+    That file chooses the model and the installer cannot run without it.
+    If you cloned this repo, check that config/model.env was committed."
 source "$REPO_DIR/config/model.env"   # MODEL_SOURCE, MODEL_REPO, MODEL_ALIAS, MODEL_LABEL, MODEL_PORT …
 MODEL_GB=16
 (( RAM_GB >= 32 )) || die "$MODEL_LABEL needs about ${MODEL_GB} GB resident, plus ~10 GB for macOS.

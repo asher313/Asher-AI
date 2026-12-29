@@ -29,3 +29,13 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq zsh
       - name: Shell syntax
         run: for f in install.sh bin/*.sh; do zsh -n "$f"; done
+
+      # config/model.env is matched by the *.env rule in .gitignore. It was
+      # once dropped that way and the installer died on its first step, so
+      # its presence in the index is checked here rather than on a Mac.
+      - name: Files the installer needs are tracked
+        run: |
+          for f in config/model.env servers/litellm/config.yaml requirements.lock \
+                   launchd/com.asher.model.plist app-launcher/asher-ai-control.applescript; do
+            git ls-files --error-unmatch "$f" > /dev/null
+          done

@@ -3,6 +3,9 @@
 .env.local
 *.env
 !.env.local.example
+# model.env is configuration, not a secret, and the installer cannot run
+# without it. It must stay tracked despite the *.env rule above.
+!config/model.env
 servers/litellm/.env
 
 # ── generated at install time ────────────────────────────────────────────
