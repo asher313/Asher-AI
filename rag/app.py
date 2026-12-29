@@ -1,30 +1,32 @@
 """
-Asher AI — RAG API v1 (:8800)
+Asher AI — knowledge service (:8800)
 
-Design (no Docker required):
-  - Qdrant in EMBEDDED mode (qdrant-client path=...) — file-based vector store
-  - fastembed (BAAI/bge-small-en-v1.5, ONNX on CPU) — zero GPU memory cost
-  - Simple char-based chunking with overlap (v1; semantic chunking at Stage 3+)
+Embedded Qdrant (files on disk, no Docker) + bge-small embeddings on the CPU,
+so it costs no GPU memory.
 
-Endpoints:
   POST /ingest  {"docs":[{"id":..., "text":..., "metadata":{...}}]}
+                Replaces everything stored for each doc id.
+  POST /prune   {"root":..., "keep":[ids]}  Forget files gone from a folder.
+  POST /reset   Forget everything.
   POST /query   {"query":..., "top_k":5, "source":...}
   GET  /stats
-Upgrade path: swap embedded Qdrant for the Docker server + add BGE reranker
-+ Docling ingestion when OrbStack lands. API shape stays identical.
 """
 
 import hashlib
 import os
+import threading
 from typing import Optional
 
 from fastapi import FastAPI
 from pydantic import BaseModel
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PointStruct, VectorParams, Filter, FieldCondition, MatchValue
+from qdrant_client.models import (
+    Distance, FieldCondition, Filter, FilterSelector, IsEmptyCondition,
+    MatchAny, MatchValue, PayloadField, PointStruct, VectorParams,
+)
 from fastembed import TextEmbedding
 
-DATA_DIR = os.path.expanduser("~/ai-lab/data/qdrant-local")
+DATA_DIR = os.environ.get("RAG_DATA_DIR") or os.path.expanduser("~/ai-lab/data/qdrant-local")
 COLLECTION = "vault"
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"  # 384-dim, ONNX CPU, ~130 MB
 CHUNK_CHARS = 1200
@@ -34,11 +36,19 @@ app = FastAPI(title="Asher RAG API")
 client = QdrantClient(path=DATA_DIR)
 embedder = TextEmbedding(model_name=EMBED_MODEL)
 
-if not client.collection_exists(COLLECTION):
-    client.create_collection(
-        COLLECTION,
-        vectors_config=VectorParams(size=384, distance=Distance.COSINE),
-    )
+# FastAPI runs these handlers on a thread pool; embedded Qdrant is not thread-safe.
+lock = threading.Lock()
+
+
+def ensure_collection():
+    if not client.collection_exists(COLLECTION):
+        client.create_collection(
+            COLLECTION,
+            vectors_config=VectorParams(size=384, distance=Distance.COSINE),
+        )
+
+
+ensure_collection()
 
 
 class Doc(BaseModel):
@@ -49,6 +59,11 @@ class Doc(BaseModel):
 
 class IngestReq(BaseModel):
     docs: list[Doc]
+
+
+class PruneReq(BaseModel):
+    root: str
+    keep: list[str]
 
 
 class QueryReq(BaseModel):
@@ -77,17 +92,42 @@ def ingest(req: IngestReq):
             pid = int(hashlib.sha1(f"{doc_id}:{n}".encode()).hexdigest()[:15], 16)
             texts.append(piece)
             points.append((pid, piece, {**doc.metadata, "doc_id": doc_id, "chunk": n}))
-    if not points:
-        return {"ingested_chunks": 0}
-    vectors = list(embedder.embed([t for t in texts]))
-    client.upsert(
-        COLLECTION,
-        [
-            PointStruct(id=pid, vector=vec.tolist(), payload={"text": txt, **meta})
-            for (pid, txt, meta), vec in zip(points, vectors)
-        ],
-    )
+    # Embed first: if that fails, the old version of the note is still searchable.
+    vectors = list(embedder.embed(texts)) if texts else []
+    doc_ids = list({doc.id for doc in req.docs if doc.id})
+    with lock:
+        # A shortened note leaves chunks past its new end, so clear before writing.
+        if doc_ids:
+            client.delete(COLLECTION, FilterSelector(filter=Filter(
+                must=[FieldCondition(key="doc_id", match=MatchAny(any=doc_ids))])))
+        if points:
+            client.upsert(COLLECTION, [
+                PointStruct(id=pid, vector=vec.tolist(), payload={"text": txt, **meta})
+                for (pid, txt, meta), vec in zip(points, vectors)
+            ])
     return {"ingested_chunks": len(points)}
+
+
+@app.post("/prune")
+def prune(req: PruneReq):
+    """Remove files that were indexed from `root` but are no longer there."""
+    gone = Filter(
+        must=[FieldCondition(key="root", match=MatchValue(value=req.root))],
+        must_not=[FieldCondition(key="doc_id", match=MatchAny(any=req.keep))] if req.keep else None,
+    )
+    with lock:
+        removed = client.count(COLLECTION, count_filter=gone).count
+        if removed:
+            client.delete(COLLECTION, FilterSelector(filter=gone))
+    return {"removed_chunks": removed}
+
+
+@app.post("/reset")
+def reset():
+    with lock:
+        client.delete_collection(COLLECTION)
+        ensure_collection()
+    return {"ok": True}
 
 
 @app.post("/query")
@@ -96,7 +136,8 @@ def query(req: QueryReq):
     flt = None
     if req.source:
         flt = Filter(must=[FieldCondition(key="source", match=MatchValue(value=req.source))])
-    hits = client.query_points(COLLECTION, query=vec, limit=req.top_k, query_filter=flt).points
+    with lock:
+        hits = client.query_points(COLLECTION, query=vec, limit=req.top_k, query_filter=flt).points
     return {
         "results": [
             {
@@ -112,5 +153,9 @@ def query(req: QueryReq):
 
 @app.get("/stats")
 def stats():
-    info = client.get_collection(COLLECTION)
-    return {"chunks": info.points_count, "model": EMBED_MODEL}
+    # "legacy" = indexed before folders were tracked, so /prune cannot see them.
+    untracked = Filter(must=[IsEmptyCondition(is_empty=PayloadField(key="root"))])
+    with lock:
+        total = client.count(COLLECTION).count
+        legacy = client.count(COLLECTION, count_filter=untracked).count
+    return {"chunks": total, "legacy_chunks": legacy, "model": EMBED_MODEL}
