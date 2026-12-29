@@ -9,8 +9,9 @@
  * Server:  app/api/chat/route.ts → LiteLLM :4000 → vllm-mlx
  */
 
-import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AssistantMessage } from "./AssistantMessage";
+import { useDismiss } from "./useDismiss";
 import { VISIBLE } from "@/lib/usecases";
 import tierInfo from "@/lib/tier.json";
 import { computeUsage } from "@/lib/context";
@@ -50,11 +51,17 @@ export default function ChatPage() {
   const [lanes, setLanes] = useState<Record<string, boolean>>({});
   const [laneBusy, setLaneBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [attachBusy, setAttachBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const projFileInputRef = useRef<HTMLInputElement>(null);
 
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const chatRef = useRef<HTMLElement>(null);
+  const pinnedRef = useRef(true); // following the newest text?
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const skillsRef = useRef<HTMLDivElement>(null);
+  useDismiss(pickerRef, pickerOpen, useCallback(() => setPickerOpen(false), []));
+  useDismiss(skillsRef, skillsOpen, useCallback(() => setSkillsOpen(false), []));
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => setSettings(loadSettings()), []);
@@ -79,11 +86,14 @@ export default function ChatPage() {
   async function toggleLane(script: string, on: boolean) {
     setLaneBusy(script);
     try {
-      await fetch("/api/lanes", {
+      const res = await fetch("/api/lanes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lane: script, action: on ? "on" : "off" }),
       });
+      if (!res.ok) setProblem((await res.json().catch(() => null))?.error ?? "Could not switch models.");
+    } catch {
+      setProblem("Could not reach the app server.");
     } finally {
       setLaneBusy(null);
       refreshLanes();
@@ -129,7 +139,7 @@ export default function ChatPage() {
       .then((r) => r.json())
       .catch(() => ({ error: "upload failed" }));
     setProjBusy(false);
-    if (d.error) alert(d.error);
+    if (d.error) setProblem(d.error);
     else {
       setProjFiles(d.files ?? []);
       refreshProjects();
@@ -144,20 +154,15 @@ export default function ChatPage() {
       .then((r) => r.json())
       .catch(() => ({ error: "extract failed" }));
     setAttachBusy(false);
-    if (d.error) alert(d.error);
+    if (d.error) setProblem(d.error);
     else setAttachments((prev) => [...prev, d]);
   }
+  // Follow the reply only while you are at the bottom. Scrolling up to read
+  // must not be fought by every new token.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = chatRef.current;
+    if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
-
-  /**
-   * Qwen3-family "thinking" models emit <think>…</think> blocks. With /no_think
-   * they're empty, but the tags remain. Strip them at render (state keeps the raw
-   * text so nothing is silently lost).
-   */
-  const clean = (s: string) =>
-    s.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/^\s*<think>[\s\S]*$/, "").trimStart();
 
   const active = useMemo(() => effectiveUseCase(useCaseId, settings), [useCaseId, settings]);
   const streaming = status === "streaming";
@@ -202,6 +207,7 @@ export default function ChatPage() {
   function openConversation(id: string) {
     const c = conversations.find((c) => c.id === id);
     if (!c) return;
+    pinnedRef.current = true;
     setConvId(c.id);
     setActiveId(c.id);
     setUseCaseId(VISIBLE.some((u) => u.id === c.useCaseId) ? c.useCaseId : "chat");
@@ -230,6 +236,8 @@ export default function ChatPage() {
     }
     setInput("");
     setAttachments([]);
+    setProblem(null);
+    pinnedRef.current = true;
     send(
       text,
       useCaseId,
@@ -281,7 +289,7 @@ export default function ChatPage() {
         {/* Projects — Claude-style workspaces */}
         <div className="proj-head">
           <span>Projects</span>
-          <button className="proj-add" onClick={createNewProject} title="New project">+</button>
+          <button className="proj-add" onClick={createNewProject} title="New project" aria-label="New project">+</button>
         </div>
         <div className="proj-list">
           <button
@@ -291,21 +299,23 @@ export default function ChatPage() {
             ◇ Personal
           </button>
           {projects.map((p) => (
+            <div key={p.id} className="proj-row">
             <button
-              key={p.id}
               className={`proj ${projectId === p.id ? "active" : ""}`}
               onClick={() => setProjectId(p.id)}
               title={`${p.fileCount} knowledge file(s)`}
             >
               ▣ {p.name}
-              {projectId === p.id && (
-                <span
-                  className="proj-gear"
-                  onClick={(e) => { e.stopPropagation(); openProjectPanel(); }}
-                  title="Project instructions & files"
-                >⚙</span>
-              )}
             </button>
+            {projectId === p.id && (
+              <button
+                className="proj-gear"
+                onClick={openProjectPanel}
+                aria-label={`Instructions and files for ${p.name}`}
+                title="Project instructions & files"
+              >⚙</button>
+            )}
+            </div>
           ))}
         </div>
 
@@ -317,19 +327,32 @@ export default function ChatPage() {
               <button className="conv-title" onClick={() => openConversation(c.id)} title={c.title}>
                 {c.title}
               </button>
-              <button className="conv-del" onClick={() => remove(c.id)} title="Delete">×</button>
+              <button className="conv-del" onClick={() => {
+                  if (!confirm(`Delete “${c.title}”? This cannot be undone.`)) return;
+                  remove(c.id);
+                  if (c.id === convId) newChat();
+                }}
+                aria-label={`Delete conversation ${c.title}`}>×</button>
             </div>
             ))}
           {conversations.filter((c) => (projectId ? c.projectId === projectId : !c.projectId)).length === 0 && (
             <p className="conv-empty">No conversations yet</p>
           )}
         </nav>
-        <div className="sidebar-foot">100% private · nothing leaves this box</div>
+        <div className="sidebar-foot">Runs on this Mac. Only 🌐 Web and ☁ Claude send anything out, when you turn them on.</div>
       </aside>
 
       {/* ───────────── Main column ───────────── */}
       <main className="main">
-        <section className="chat">
+        <section
+          className="chat"
+          ref={chatRef}
+          aria-label="Conversation"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          }}
+        >
           {messages.length === 0 ? (
             <div className="hero">
               <div className="hero-mark">✦</div>
@@ -346,39 +369,26 @@ export default function ChatPage() {
               {messages.map((m, i) => (
                 <div key={i} className={`turn ${m.role}`}>
                   {m.role === "assistant" ? (
-                    <div className="bubble assistant-bubble">
-                      <div className="md">
-                        <ReactMarkdown>{clean(m.content) || (streaming && i === messages.length - 1 ? "…" : "")}</ReactMarkdown>
-                      </div>
-                      {m.model && (
-                        <div className="turn-meta">
-                          {m.model}
-                          {typeof m.tps === "number" && <> · {m.tps} tok/s</>}
-                          {m.cloud ? <span className="cloud-badge"> · CLOUD</span> : <> · local</>}
-                          {m.web && <span className="web-badge"> · 🌐 web</span>}
-                          {m.rag && <span className="web-badge"> · 📚 vault</span>}
-                          {m.cutoff && (
-                            <span className="cutoff-note">
-                              {" "}· ⚠ stopped at the max-token limit — raise “Max response tokens” in ⚙ Tune, or reply “continue from where you stopped”
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    <AssistantMessage m={m} live={streaming && i === messages.length - 1} />
                   ) : (
                     <div className="bubble user-bubble">{m.content}</div>
                   )}
                 </div>
               ))}
-              {error && <div className="bubble error-bubble">⚠️ {error}</div>}
-              <div ref={bottomRef} />
+              {error && <div className="bubble error-bubble" role="alert">⚠️ {error}</div>}
             </div>
           )}
         </section>
 
         {/* ───────────── Composer ───────────── */}
         <form className="composer-wrap" onSubmit={onSubmit}>
-          {notice && <div className="lane-notice">⏳ {notice}</div>}
+          {problem && (
+            <div className="lane-notice problem" role="alert">
+              {problem}
+              <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss">×</button>
+            </div>
+          )}
+          {notice && <div className="lane-notice" role="status">⏳ {notice}</div>}
           {/* Context-window meter — everything the model will see vs. its 32k limit */}
           <div className={`ctx-meter ${usage.level}`}>
             <div className="ctx-bar">
@@ -398,7 +408,7 @@ export default function ChatPage() {
                     {a.truncated && a.totalChars
                       ? ` — only first ${Math.round((a.text.length / a.totalChars) * 100)}% fits`
                       : ""}
-                    <button type="button" onClick={() => setAttachments((p) => p.filter((_, j) => j !== i))}>×</button>
+                    <button type="button" aria-label={`Remove ${a.name}`} onClick={() => setAttachments((p) => p.filter((_, j) => j !== i))}>×</button>
                   </span>
                 ))}
               </div>
@@ -409,6 +419,7 @@ export default function ChatPage() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
               placeholder="Message your local AI…"
+              aria-label="Message"
               rows={2}
             />
             <div className="composer-bar">
@@ -429,17 +440,18 @@ export default function ChatPage() {
                 onClick={() => fileInputRef.current?.click()}
                 disabled={attachBusy}
                 title="Attach a file (PDF, DOCX, text, code)"
+                aria-label="Attach a file"
               >
                 {attachBusy ? "…" : "📎"}
               </button>
 
               {/* Model picker — Claude-style dropdown */}
-              <div className="picker">
-                <button type="button" className="picker-btn" onClick={() => setPickerOpen(!pickerOpen)}>
+              <div className="picker" ref={pickerRef}>
+                <button type="button" className="picker-btn" aria-expanded={pickerOpen} onClick={() => setPickerOpen(!pickerOpen)}>
                   {active.icon} {active.label} {modified && "•"} <span className="chev">▾</span>
                 </button>
                 {pickerOpen && (
-                  <div className="picker-menu" onMouseLeave={() => setPickerOpen(false)}>
+                  <div className="picker-menu">
                     {VISIBLE.map((u) => {
                       const up = u.lane ? lanes[u.lane.script] : undefined;
                       const busy = u.lane ? laneBusy === u.lane.script : false;
@@ -479,7 +491,7 @@ export default function ChatPage() {
                 )}
               </div>
 
-              <button type="button" className="tune-btn" onClick={() => setDrawerOpen(!drawerOpen)} title="Tune this model">
+              <button type="button" className="tune-btn" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)} title="Tune this model">
                 ⚙ Tune
               </button>
 
@@ -487,6 +499,7 @@ export default function ChatPage() {
               <button
                 type="button"
                 className={`tune-btn web-btn ${webOn ? "on" : ""}`}
+                aria-pressed={webOn}
                 onClick={() => setWebOn(!webOn)}
                 title={webOn ? "Web search ON — queries are sent to the internet" : "Web search OFF — fully local"}
               >
@@ -497,6 +510,7 @@ export default function ChatPage() {
               <button
                 type="button"
                 className={`tune-btn web-btn ${ragOn ? "on" : ""}`}
+                aria-pressed={ragOn}
                 onClick={() => setRagOn(!ragOn)}
                 title={ragOn ? "Knowledge search ON — answers cite your own notes" : "Knowledge search OFF"}
               >
@@ -504,12 +518,12 @@ export default function ChatPage() {
               </button>
 
               {/* Skills picker */}
-              <div className="picker">
-                <button type="button" className="tune-btn" onClick={() => setSkillsOpen(!skillsOpen)}>
+              <div className="picker" ref={skillsRef}>
+                <button type="button" className="tune-btn" aria-expanded={skillsOpen} onClick={() => setSkillsOpen(!skillsOpen)}>
                   ✚ Skills{activeSkills.length > 0 ? ` (${activeSkills.length})` : ""}
                 </button>
                 {skillsOpen && (
-                  <div className="picker-menu" onMouseLeave={() => setSkillsOpen(false)}>
+                  <div className="picker-menu">
                     {skills.length === 0 && (
                       <div className="pi-desc" style={{ padding: 10 }}>
                         No skills yet. Drop .md files in ~/ai-lab/skills — first line becomes the description.
@@ -538,7 +552,7 @@ export default function ChatPage() {
               {streaming ? (
                 <button type="button" className="send stop" onClick={stop}>■ Stop</button>
               ) : (
-                <button type="submit" className="send" disabled={!input.trim()}>↑</button>
+                <button type="submit" className="send" aria-label="Send" disabled={!input.trim() && attachments.length === 0}>↑</button>
               )}
             </div>
           </div>
@@ -550,7 +564,7 @@ export default function ChatPage() {
         <aside className="drawer">
           <div className="drawer-head">
             <h2>▣ {projects.find((p) => p.id === projectId)?.name ?? projectId}</h2>
-            <button className="drawer-close" onClick={() => setProjectPanel(false)}>×</button>
+            <button className="drawer-close" aria-label="Close" onClick={() => setProjectPanel(false)}>×</button>
           </div>
           <p className="drawer-desc">
             Instructions + knowledge files load into every chat in this project (capped at ~24k chars — RAG handles bigger corpora later).
@@ -621,7 +635,7 @@ export default function ChatPage() {
         <aside className="drawer">
           <div className="drawer-head">
             <h2>{active.icon} {active.label}</h2>
-            <button className="drawer-close" onClick={() => setDrawerOpen(false)}>×</button>
+            <button className="drawer-close" aria-label="Close" onClick={() => setDrawerOpen(false)}>×</button>
           </div>
           <p className="drawer-desc">{active.description}</p>
 

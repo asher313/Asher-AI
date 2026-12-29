@@ -131,7 +131,9 @@ Point it at any folder of notes and it becomes searchable by the AI:
 
 Then turn on the **📚** button in the app and ask questions about them. Answers cite the file they came from. Works with `.md`, `.txt`, `.org`, `.rst` — Obsidian vaults, Bear exports, plain folders, anything.
 
-Re-run it whenever you add or change notes. Nothing is uploaded; the index lives on your Mac.
+Re-run it whenever your notes change: edited notes are replaced and deleted ones are forgotten. Nothing is uploaded; the index lives on your Mac.
+
+Upgrading from an earlier version? Run it once with `--rebuild` to clear entries the old indexer could not track. That forgets every indexed folder, so re-index any others afterwards.
 
 ---
 
@@ -158,6 +160,27 @@ Worth re-checking every couple of months; open-weight models move fast.
 
 ---
 
+## Tuning speed
+
+Extra model-server flags live in `~/ai-lab/config/serve-opts`. Measure before and after a change:
+
+```bash
+~/ai-lab/.venv/bin/python ~/ai-lab/bin/bench.py
+```
+
+---
+
+## Development
+
+```bash
+cd app && npm ci && npm run typecheck && npm test && npm run build
+pip install -r tests/requirements.txt && pytest tests    # from the repo root
+```
+
+The same checks run on every pull request.
+
+---
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -180,6 +203,8 @@ Logs live in `~/Library/Logs/ai/`.
 - Web search is **off** by default; when on, only your search terms go out.
 - The Claude lane is **off** unless you add an API key, and asks before every send.
 - The gateway key is generated on *your* Mac at install time and never leaves it.
+- Your messages are kept out of the model server's log files.
+- Other websites open in your browser cannot call the app.
 - No telemetry, no analytics, no account.
 
 ---

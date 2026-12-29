@@ -27,6 +27,8 @@ export interface Msg {
   tps?: number;
   /** true when generation stopped because it hit the max-token limit */
   cutoff?: boolean;
+  /** true when you pressed Stop; the partial reply is kept */
+  stopped?: boolean;
 }
 
 export function useLocalChat() {
@@ -36,17 +38,14 @@ export function useLocalChat() {
   const abortRef = useRef<AbortController | null>(null);
 
   const stop = useCallback(() => {
-    abortRef.current?.abort();
-    setStatus("idle");
+    abortRef.current?.abort(); // send() keeps the partial reply and resets status
   }, []);
 
-  const clear = useCallback(() => {
-    setMessages([]);
-    setError(null);
-    setStatus("idle");
-  }, []);
-
+  /** Show another conversation. A reply still streaming belongs to the old one. */
   const setMessagesExternal = useCallback((msgs: Msg[]) => {
+    const running = abortRef.current;
+    abortRef.current = null;
+    running?.abort();
     setMessages(msgs);
     setError(null);
     setStatus("idle");
@@ -80,6 +79,8 @@ export function useLocalChat() {
       const t0 = performance.now();
       let firstTokenAt = 0;
       let tokenCount = 0;
+      let full = "";
+      let meta: Partial<Msg> = {};
 
       try {
         const res = await fetch("/api/chat", {
@@ -104,7 +105,6 @@ export function useLocalChat() {
         const reader = res.body!.getReader();
         const decoder = new TextDecoder();
         let buf = "";
-        let full = "";
         let finishReason: string | null = null;
 
         const patchLast = (patch: Partial<Msg>) =>
@@ -114,7 +114,8 @@ export function useLocalChat() {
             return next;
           });
 
-        patchLast({ model: routedModel, useCaseId: routedUseCase, cloud, web, rag });
+        meta = { model: routedModel, useCaseId: routedUseCase, cloud, web, rag };
+        patchLast(meta);
 
         while (true) {
           const { done, value } = await reader.read();
@@ -152,19 +153,25 @@ export function useLocalChat() {
         onComplete?.([
           ...messages,
           userMsg,
-          { role: "assistant", content: full, model: routedModel, useCaseId: routedUseCase, cloud, web, rag, tps, cutoff },
+          { role: "assistant", content: full, ...meta, tps, cutoff },
         ]);
       } catch (err: unknown) {
-        if ((err as Error).name === "AbortError") {
-          setStatus("idle"); // user hit Stop — keep partial output
-        } else {
-          setError((err as Error).message);
-          setStatus("error");
+        // Save the question either way, plus whatever part of the reply arrived.
+        const partial: Msg[] = full ? [{ role: "assistant", content: full, ...meta, stopped: true }] : [];
+        const saved = [...messages, userMsg, ...partial];
+        // Aborted by opening another chat: that chat is on screen now, so only
+        // the saved copy of this one may change.
+        if (abortRef.current === controller) {
+          setMessages(saved);
+          const aborted = (err as Error).name === "AbortError";
+          setStatus(aborted ? "idle" : "error");
+          if (!aborted) setError((err as Error).message);
         }
+        onComplete?.(saved);
       }
     },
     [messages],
   );
 
-  return { messages, status, error, send, stop, clear, setMessages: setMessagesExternal };
+  return { messages, status, error, send, stop, setMessages: setMessagesExternal };
 }

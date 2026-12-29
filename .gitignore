@@ -33,3 +33,6 @@ models/
 # ── logs / scratch ───────────────────────────────────────────────────────
 *.log
 logs/
+__pycache__/
+.pytest_cache/
+.venv/

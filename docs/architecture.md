@@ -67,8 +67,8 @@ Two levels of indirection, two payoffs:
  Next.js server (app/api/chat/route.ts)          ← the API key lives HERE, never in the browser
    │  1. useCaseId "auto"? → ask the fast model to classify (~200 ms)
    │  2. resolve use case → alias + system prompt + parameters
-   │  3. if 📚 on → POST :8800/query, inject retrieved chunks
-   │  4. if 🌐 on → search + fetch top page, inject results
+   │  3. if 📚 on → POST :8800/query       ┐ run together, added
+   │  4. if 🌐 on → search + fetch top page ┘ to the user turn
    │  5. POST gateway :4000  { model: alias, stream: true }
    │  6. pipe the SSE stream straight back, unmodified
    │     + headers: x-routed-model, x-routed-usecase, x-cloud, x-web, x-rag
@@ -159,6 +159,9 @@ Anything built on top of this system must preserve that pattern.
 - The browser never sees a key — `/api/chat` is a server-side proxy.
 - `/api/lanes` can execute a shell script, so it is deliberately narrow: a hard whitelist of lane names, `execFile` with a fixed absolute path and **no shell interpolation**, and exactly two valid actions. Injection attempts return 400.
 - The unfiltered lane is `restricted`: never auto-routed, never granted tools, and it has **no fallback** — if it's off you get an error, not a quiet answer from a different model.
+- Binding to loopback does not stop a website open in your browser from calling `127.0.0.1`. `app/middleware.ts` rejects cross-site writes and unknown hosts. To serve the app under another name (Tailscale Serve), set `ASHER_ALLOWED_HOSTS` in `.env.local`.
+- Notes and web pages are placed in the user turn inside `<context>` tags, never in the system prompt. That lowers the risk of prompt injection; it does not remove it.
+- `bin/serve.sh` drops the vllm-mlx log line that quotes each message.
 - Inference runs under `launchd` as your user, never in Docker — containers on macOS cannot reach Metal.
 
 ---
