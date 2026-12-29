@@ -18,7 +18,7 @@ cd Asher-AI
 ./install.sh
 ```
 
-Then open **Asher AI** from your Applications folder and drag it to the Dock. Launching it starts the stack; quitting it stops the model and frees the memory.
+Then open **Asher AI** from your Applications folder and drag it to the Dock. It opens in its own window. Opening it starts the services; closing it stops them and frees the memory.
 
 ---
 
@@ -48,7 +48,7 @@ To change model, edit `config/model.env` and re-run `./install.sh`. Nothing else
 ## How it fits together
 
 ```
-   Asher AI.app                        ← the only on/off switch
+   Asher AI.app                        ← the window, and the only on/off switch
         │
         ▼
    Chat app      localhost:3200        ← Next.js, server-side proxy keeps the key
@@ -63,6 +63,21 @@ To change model, edit `config/model.env` and re-run `./install.sh`. Nothing else
 Every service binds `127.0.0.1`. Nothing on the network can reach them, and the app refuses requests from other websites open in your browser.
 
 Full detail: [docs/architecture.md](docs/architecture.md).
+
+---
+
+## The desktop app
+
+`Asher AI.app` is a small native Mac app (`desktop/main.swift`, one file) that shows the chat in macOS's own web view. It does not bundle a browser, because this Mac's memory belongs to the model.
+
+| You do this | This happens |
+|---|---|
+| Open it | The services start, with progress on screen, and the chat appears when the model answers. |
+| Close the window, ⌘Q, or log out | A reply in progress is saved, the services stop, and the app exits once they are really gone. |
+| Force Quit it, or it crashes | `bin/guard.sh`, which launchd runs outside the app, notices within a second and stops the services. |
+| Hide it (⌘H) or minimise it (⌘M) | Everything keeps running. |
+
+The chat is still at `http://localhost:3200` in a browser while the app is open, and both show the same history: chats are files in `~/ai-lab/data/conversations`. Chats from before that are copied over the first time you open that address in the browser that holds them. Tune settings and the theme are kept separately by the app and by each browser.
 
 ---
 
@@ -127,7 +142,9 @@ pip install -r tests/requirements.txt && pytest tests     # from the repo root
 zsh -n install.sh bin/*.sh
 ```
 
-The same checks run on every pull request. The app's message assembly and request guard, and the knowledge service and indexer, are covered by tests; the installer, launchd and real inference are not — they need a Mac.
+The same checks run on every pull request. The app's message assembly and request guard, and the knowledge service and indexer, are covered by tests, as are starting, stopping and the guard against a stand-in `launchctl`. A macOS runner compiles the desktop app when it changes. The installer, real launchd and real inference are not covered — they need a Mac.
+
+To rebuild only the desktop app: `bin/build-app.sh . "/Applications/Asher AI.app"`
 
 ---
 

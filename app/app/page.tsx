@@ -5,7 +5,7 @@
  *
  * Layout:  [sidebar: conversations] [main: chat column] [drawer: settings]
  * Data:    lib/usecases.ts (defaults) + lib/settings.ts (your overrides)
- *          lib/useConversations.ts (localStorage history)
+ *          lib/useConversations.ts (history, on disk)
  * Server:  app/api/chat/route.ts → LiteLLM :4000 → vllm-mlx
  */
 
@@ -18,12 +18,14 @@ import { SettingsMap, effectiveUseCase, loadSettings, resetUseCase, saveSettings
 import { useLocalChat } from "@/lib/useLocalChat";
 import { THEMES, useTheme } from "@/lib/theme";
 import { StatusRail } from "./StatusRail";
+import { inDesktopApp, restartServices } from "@/lib/desktop";
 import { newId, useConversations } from "@/lib/useConversations";
 
 export default function ChatPage() {
   const { messages, status, phase, error, send, stop, setMessages } = useLocalChat();
   const { theme, setTheme, effects, setEffects } = useTheme();
-  const { conversations, activeId, setActiveId, upsert, remove } = useConversations();
+  const [problem, setProblem] = useState<string | null>(null);
+  const { conversations, activeId, setActiveId, upsert, remove } = useConversations(setProblem);
 
   const [useCaseId, setUseCaseId] = useState(DEFAULT_USE_CASE_ID);
   const [input, setInput] = useState("");
@@ -47,7 +49,6 @@ export default function ChatPage() {
   const [attachments, setAttachments] = useState<{ name: string; text: string; truncated: boolean; totalChars?: number }[]>([]);
   const [projKnowChars, setProjKnowChars] = useState(0);
   const [attachBusy, setAttachBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   // Live service status (infrastructure truth — polled from /api/health, loopback only)
   const [health, setHealth] = useState<{ model: boolean; gateway: boolean; knowledge: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -182,6 +183,16 @@ export default function ChatPage() {
     inputRef.current?.focus();
   }
 
+  // The desktop app's menu: New Chat and Settings. It sends "stop" before closing,
+  // so a reply cut off by quitting is saved as far as it got.
+  const commands = useRef<Record<string, () => void>>({});
+  commands.current = { "new-chat": newChat, settings: () => setDrawerOpen(true), stop };
+  useEffect(() => {
+    const run = (e: Event) => commands.current[(e as CustomEvent<string>).detail]?.();
+    window.addEventListener("asher:command", run);
+    return () => window.removeEventListener("asher:command", run);
+  }, []);
+
   function openConversation(id: string) {
     const c = conversations.find((c) => c.id === id);
     if (!c) return;
@@ -312,7 +323,10 @@ export default function ChatPage() {
         <div className="sidebar-foot">
           <div>
             <span className={`lane-dot ${health?.model ? "on" : "off"}`} />{" "}
-            {health === null ? "checking…" : health.model ? "model online" : "model offline — open Asher AI"}
+            {health === null ? "checking…" : health.model ? "model online" : "model offline"}
+            {health && !health.model && (inDesktopApp()
+              ? <> · <button type="button" className="link-btn" onClick={restartServices}>Restart</button></>
+              : " — open Asher AI")}
             {health && !health.knowledge && health.model && <> · 📚 off</>}
           </div>
           <div>127.0.0.1 only · nothing leaves this Mac unless 🌐 is on</div>

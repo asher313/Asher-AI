@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Asher AI</title>
+<!-- Shown by the desktop app while services start or stop, when there is no
+     server to load a page from. State arrives through render(). -->
+<style>
+  :root { /*PALETTE*/ }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, system-ui, sans-serif;
+    display: grid; place-items: center; padding: 48px 24px;
+    -webkit-user-select: none; cursor: default;
+  }
+  main { width: min(340px, 100%); text-align: center; }
+  main.failed { width: min(560px, 100%); }
+  .mark { color: var(--accent); font-size: 44px; line-height: 1; }
+  h1 { font: 500 24px/1.25 "New York", Georgia, serif; margin-top: 18px; }
+  p { color: var(--dim); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .beam { height: 2px; margin: 26px 0 18px; border-radius: 2px; overflow: hidden;
+          background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .beam i { display: block; height: 100%; width: 40%; background: var(--accent); }
+  ul { list-style: none; padding: 0; text-align: left; }
+  li { display: flex; justify-content: space-between; padding: 7px 2px; color: var(--dim);
+       border-top: 1px solid color-mix(in srgb, var(--dim) 22%, transparent); }
+  li:first-child { border-top: 0; }
+  li.up { color: var(--text); }
+  li.up span { color: var(--accent); }
+  .failed .mark { color: var(--error); }
+  pre { margin-top: 20px; padding: 12px 14px; border-radius: 10px; text-align: left; max-height: 220px; overflow: auto;
+        font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; color: var(--dim);
+        background: color-mix(in srgb, var(--text) 6%, transparent); -webkit-user-select: text; cursor: text; }
+  .actions { display: flex; gap: 8px; justify-content: center; margin-top: 18px; }
+  button { font: inherit; color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent);
+           border: 0; border-radius: 10px; padding: 8px 16px; }
+  button.main { background: var(--accent); color: var(--bg); font-weight: 600; }
+  button:active { transform: scale(.97); }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: no-preference) {
+    .beam i { animation: sweep 1.4s cubic-bezier(.45,0,.55,1) infinite alternate; }
+    @keyframes sweep { to { transform: translateX(150%); } }
+  }
+  @media (prefers-reduced-motion: reduce) { .beam i { width: 100%; } }
+</style>
+<main id="main">
+  <div class="mark" aria-hidden="true">✦</div>
+  <h1 id="title" role="status">Asher AI</h1>
+  <p id="note"></p>
+  <div class="beam" id="beam" aria-hidden="true"><i></i></div>
+  <ul id="rows"></ul>
+  <pre id="detail" hidden></pre>
+  <div class="actions" id="actions" hidden>
+    <button onclick="tell('quit')">Quit</button>
+    <button onclick="tell('logs')">Show logs</button>
+    <button class="main" onclick="tell('restart')">Try again</button>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const tell = (command) => webkit.messageHandlers.asher.postMessage({ command });
+  const TITLES = {
+    starting: "Starting Asher AI", restarting: "Restarting Asher AI",
+    stopping: "Shutting down", failed: "Asher AI could not start",
+  };
+  function render(s) {
+    $("main").className = s.mode;
+    $("title").textContent = TITLES[s.mode];
+    $("note").textContent =
+      s.mode === "stopping" ? "Stopping the services and freeing the model’s memory" :
+      s.mode === "restarting" ? "Stopping the services first" :
+      s.mode === "failed" ? "The last thing the start-up script said:" :
+      s.seconds > 2 ? `Loading the model into memory · ${s.seconds}s` : "Loading the model into memory";
+    $("beam").hidden = $("actions").hidden = false;
+    $(s.mode === "failed" ? "beam" : "actions").hidden = true;
+    $("detail").hidden = !s.detail;
+    $("detail").textContent = s.detail || "";
+    $("rows").replaceChildren(...(s.rows || []).map((r) => {
+      const li = document.createElement("li"), mark = document.createElement("span");
+      li.className = r.up ? "up" : "";
+      mark.textContent = r.up ? "Ready" : "Starting";
+      li.append(r.label, mark);
+      return li;
+    }));
+  }
+</script>
+</html>

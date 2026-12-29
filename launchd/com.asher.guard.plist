@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.asher.guard</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__HOME__/ai-lab/bin/guard.sh</string>
+  </array>
+  <!-- Armed by start-all.sh when Asher AI.app starts the stack. Exits when the
+       app does, stopping the services first if the app could not. -->
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/ai/guard.out.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/ai/guard.err.log</string>
+</dict>
+</plist>
