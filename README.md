@@ -80,6 +80,18 @@ Upgrading from a version before this one? Run it once with `--rebuild` to clear 
 
 ---
 
+## Appearance
+
+Five themes, switched in **⚙ Tune → Theme**: Nebula (the default), Ember (the original warm palette), Vapor, Reactor and Daylight. The choice is applied before the page paints, so there is no flash on reload.
+
+A theme is one block of palette values in `app/app/tokens.css` and nothing else — radii, motion and elevation are shared, so themes cannot drift apart structurally. No component contains a literal colour. Adding a sixth theme is one `[data-theme="…"]` block and one entry in `app/lib/theme.ts`.
+
+Above the composer, a status rail says what the system is doing: looking things up, thinking, writing, or model not running. Every one of those states is asserted by the app from the request and the health poll — the model is never asked about itself.
+
+**Depth and motion** in the same panel turns off translucency, glow and the ambient wash. Leave it on normally; turn it off if the browser is competing with the model for the GPU. Everything that moves also respects your system's Reduce Motion setting.
+
+---
+
 ## Everyday commands
 
 ```bash
