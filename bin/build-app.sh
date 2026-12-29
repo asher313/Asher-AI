@@ -10,7 +10,7 @@ mkdir -p "$NEW/Contents/MacOS" "$NEW/Contents/Resources"
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macos14.0 \
   "$REPO/desktop/main.swift" -o "$NEW/Contents/MacOS/Asher AI"
 cp "$REPO/desktop/Info.plist" "$NEW/Contents/Info.plist"
-cp "$REPO/desktop/screen.html" "$NEW/Contents/Resources/screen.html"
+cp "$REPO"/desktop/{screen.html,dock-base.png,dock-glow.png} "$NEW/Contents/Resources/"
 cp "$REPO/assets/asher-ai-icon.icns" "$NEW/Contents/Resources/AppIcon.icns"
 plutil -lint -s "$NEW/Contents/Info.plist"
 codesign --force --sign - "$NEW"

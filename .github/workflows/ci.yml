@@ -36,6 +36,6 @@ jobs:
       - name: Files the installer needs are tracked
         run: |
           for f in config/model.env servers/litellm/config.yaml requirements.lock \
-                   launchd/com.asher.model.plist launchd/com.asher.guard.plist desktop/main.swift desktop/screen.html desktop/Info.plist; do
+                   launchd/com.asher.model.plist launchd/com.asher.guard.plist desktop/main.swift desktop/screen.html desktop/Info.plist desktop/dock-base.png desktop/dock-glow.png; do
             git ls-files --error-unmatch "$f" > /dev/null
           done

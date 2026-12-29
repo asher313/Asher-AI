@@ -78,6 +78,54 @@ struct Palette {
     var isDark: Bool { rgb["bg"]!.reduce(0, +) < 384 }
 }
 
+// MARK: - Dock icon
+
+/// The eye in the Dock icon shows what Asher AI is doing: it pulses while
+/// starting or replying, goes dark while stopping or after a failure, and is
+/// otherwise the ordinary, still icon. macOS always shows the still one while
+/// the app is closed. Two small images at ten frames a second, and nothing at
+/// all when idle, so it costs the model nothing noticeable.
+final class DockIcon: NSView {
+    enum Eye { case still, pulsing, dark }
+
+    private let base = NSImage(named: "dock-base"), glow = NSImage(named: "dock-glow")
+    private var timer: Timer?
+    private var started = Date()
+    private var strength: CGFloat = 1
+
+    var eye = Eye.still {
+        didSet {
+            guard eye != oldValue else { return }
+            timer?.invalidate()
+            timer = nil
+            let tile = NSApp.dockTile
+            let moving = eye == .pulsing && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            tile.contentView = eye == .dark || moving ? self : nil
+            if moving {
+                started = Date()
+                let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
+                RunLoop.main.add(t, forMode: .common)
+                timer = t
+                tick()
+            } else {
+                strength = 0
+                tile.display()
+            }
+        }
+    }
+
+    private func tick() {
+        let wave = cos(Date().timeIntervalSince(started) * 2 * .pi / 1.6)
+        strength = 0.6 + 0.4 * CGFloat(wave)
+        NSApp.dockTile.display()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        base?.draw(in: bounds)
+        glow?.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: strength)
+    }
+}
+
 // MARK: - App
 
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
@@ -85,7 +133,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     private var window: NSWindow!
     private var web: WKWebView!
-    private var phase = Phase.starting
+    private var phase = Phase.starting {
+        didSet { dock.eye = phase == .starting ? .pulsing : phase == .online ? .still : .dark }
+    }
+    private let dock = DockIcon(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
     private var starter: Process?
     private var attempt = 0            // a stale callback from an earlier start must not act on a later one
     private var startedAt = Date()
@@ -349,6 +400,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
+        if let busy = body["busy"] as? Bool, phase == .online { dock.eye = busy ? .pulsing : .still }
         switch body["command"] as? String {
         case "restart": restartServices()
         case "logs": showLogs()

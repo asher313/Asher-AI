@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2433"/><stop offset=".5" stop-color="#0a0e17"/><stop offset="1" stop-color="#030408"/></linearGradient>
+<linearGradient id="chrome" x1="0" y1="0" x2=".25" y2="1"><stop offset="0" stop-color="#f7fbff"/><stop offset=".16" stop-color="#b9c6d8"/><stop offset=".3" stop-color="#57647a"/><stop offset=".4" stop-color="#d9e3f0"/><stop offset=".62" stop-color="#7d8aa0"/><stop offset=".82" stop-color="#c3cedd"/><stop offset="1" stop-color="#3a4457"/></linearGradient>
+<linearGradient id="side" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8d9bb0"/><stop offset=".5" stop-color="#2c3547"/><stop offset="1" stop-color="#121722"/></linearGradient>
+<linearGradient id="brow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef4fc"/><stop offset=".5" stop-color="#8291a8"/><stop offset="1" stop-color="#1b2230"/></linearGradient>
+<linearGradient id="strut" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b576b"/><stop offset=".45" stop-color="#eef4fc"/><stop offset="1" stop-color="#3a4457"/></linearGradient>
+<linearGradient id="shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#02040a" stop-opacity=".93"/><stop offset=".45" stop-color="#02040a" stop-opacity=".62"/><stop offset=".62" stop-color="#02040a" stop-opacity="0"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#ff3a22" stop-opacity=".95"/><stop offset=".22" stop-color="#ff1a10" stop-opacity=".6"/><stop offset=".55" stop-color="#d40010" stop-opacity=".2"/><stop offset="1" stop-color="#a00010" stop-opacity="0"/></radialGradient>
+<radialGradient id="iris"><stop offset="0" stop-color="#fff6e8"/><stop offset=".28" stop-color="#ffb08a"/><stop offset=".55" stop-color="#ff2a18"/><stop offset="1" stop-color="#8a0008"/></radialGradient>
+<linearGradient id="beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff2010" stop-opacity="0"/><stop offset=".62" stop-color="#ff4a30" stop-opacity=".95"/><stop offset="1" stop-color="#ff2010" stop-opacity=".1"/></linearGradient>
+<linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="250" y1="0" x2="512" y2="0"><stop offset="0" stop-color="#e02420"/><stop offset=".4" stop-color="#c21a1a" stop-opacity=".8"/><stop offset="1" stop-color="#c21a1a" stop-opacity="0"/></linearGradient><clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+<clipPath id="face"><path d="M512 178 C640 178 742 232 768 338 C780 392 776 446 760 492 L738 548 L700 640 L664 742 L604 806 L512 822 L420 806 L360 742 L324 640 L286 548 L264 492 C248 446 244 392 256 338 C282 232 384 178 512 178 Z"/></clipPath>
+<filter id="ds" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-opacity=".45"/></filter>
+<filter id="b"><feGaussianBlur stdDeviation="5"/></filter></defs>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="#05070c" filter="url(#ds)"/>
+<g clip-path="url(#sq)">
+<rect x="100" y="100" width="824" height="824" fill="url(#bg)"/>
+<g transform="translate(512 512) scale(1.12) translate(-512 -502)">
+<g fill="none" stroke="#7f93b5"><circle cx="688" cy="500" r="330" stroke-width="3" opacity=".22"/><circle cx="688" cy="500" r="420" stroke-width="14" stroke-dasharray="3 25" opacity=".22"/></g>
+ <g>
+ <!-- skull plate -->
+ <path d="M512 178 C640 178 742 232 768 338 C780 392 776 446 760 492 L738 548 L700 640 L664 742 L604 806 L512 822 Z" fill="url(#chrome)"/>
+ <!-- temple plate -->
+ <path d="M690 236 C748 274 778 340 774 410 C772 452 762 490 748 520 L716 430 C722 356 716 290 690 236 Z" fill="url(#side)"/>
+ <path d="M690 236 C716 290 722 356 716 430" fill="none" stroke="#05070b" stroke-width="7"/>
+ <!-- crown seams -->
+ <path d="M548 180 L556 300 L604 372" fill="none" stroke="#0a0d13" stroke-width="7" opacity=".8"/>
+ <path d="M553 180 L561 298 L608 369" fill="none" stroke="#fff" stroke-width="2.5" opacity=".45"/>
+ <!-- brow -->
+ <path d="M530 452 L566 398 L716 372 L762 416 L744 470 L716 438 L590 452 L552 500 Z" fill="url(#brow)"/>
+ <path d="M566 398 L716 372 L762 416" fill="none" stroke="#fff" stroke-width="5" opacity=".75"/>
+ <!-- socket -->
+ <path d="M556 506 L592 456 L716 440 L744 476 L728 540 L676 572 L596 562 Z" fill="#020305"/>
+ <path d="M556 506 L596 562 L676 572 L728 540" fill="none" stroke="#aab6c8" stroke-width="5" opacity=".7"/>
+ <!-- cheek void and strut -->
+ <path d="M592 604 L698 594 L664 706 L624 690 Z" fill="#05070b"/>
+ <path d="M640 588 L668 588 L640 712 L618 704 Z" fill="url(#strut)"/>
+ <!-- nose vent -->
+ <path d="M512 520 L534 560 L544 622 L512 640 Z" fill="#05070b"/>
+ <!-- jaw grille -->
+ <path d="M512 680 L606 690 L640 724 L594 786 L512 798 Z" fill="#07090e"/>
+ <path d="M512 694 h12 l0 86 h-12 Z" fill="url(#strut)"/><path d="M546 697 h22 l-3 73 h-20 Z" fill="url(#strut)"/><path d="M580 700 h22 l-6 60 h-20 Z" fill="url(#strut)"/><path d="M612 703 h22 l-9 47 h-20 Z" fill="url(#strut)"/>
+<g transform="matrix(-1 0 0 1 1024 0)">
+ <!-- skull plate -->
+ <path d="M512 178 C640 178 742 232 768 338 C780 392 776 446 760 492 L738 548 L700 640 L664 742 L604 806 L512 822 Z" fill="url(#chrome)"/>
+ <!-- temple plate -->
+ <path d="M690 236 C748 274 778 340 774 410 C772 452 762 490 748 520 L716 430 C722 356 716 290 690 236 Z" fill="url(#side)"/>
+ <path d="M690 236 C716 290 722 356 716 430" fill="none" stroke="#05070b" stroke-width="7"/>
+ <!-- crown seams -->
+ <path d="M548 180 L556 300 L604 372" fill="none" stroke="#0a0d13" stroke-width="7" opacity=".8"/>
+ <path d="M553 180 L561 298 L608 369" fill="none" stroke="#fff" stroke-width="2.5" opacity=".45"/>
+ <!-- brow -->
+ <path d="M530 452 L566 398 L716 372 L762 416 L744 470 L716 438 L590 452 L552 500 Z" fill="url(#brow)"/>
+ <path d="M566 398 L716 372 L762 416" fill="none" stroke="#fff" stroke-width="5" opacity=".75"/>
+ <!-- socket -->
+ <path d="M556 506 L592 456 L716 440 L744 476 L728 540 L676 572 L596 562 Z" fill="#020305"/>
+ <path d="M556 506 L596 562 L676 572 L728 540" fill="none" stroke="#aab6c8" stroke-width="5" opacity=".7"/>
+ <!-- cheek void and strut -->
+ <path d="M592 604 L698 594 L664 706 L624 690 Z" fill="#05070b"/>
+ <path d="M640 588 L668 588 L640 712 L618 704 Z" fill="url(#strut)"/>
+ <!-- nose vent -->
+ <path d="M512 520 L534 560 L544 622 L512 640 Z" fill="#05070b"/>
+ <!-- jaw grille -->
+ <path d="M512 680 L606 690 L640 724 L594 786 L512 798 Z" fill="#07090e"/>
+ <path d="M512 694 h12 l0 86 h-12 Z" fill="url(#strut)"/><path d="M546 697 h22 l-3 73 h-20 Z" fill="url(#strut)"/><path d="M580 700 h22 l-6 60 h-20 Z" fill="url(#strut)"/><path d="M612 703 h22 l-9 47 h-20 Z" fill="url(#strut)"/>
+</g>
+ <g clip-path="url(#face)"><rect x="200" y="150" width="620" height="700" fill="url(#shade)"/></g></g>
+ <circle cx="652" cy="504" r="42" fill="#160306" stroke="#4a1016" stroke-width="7"/>
+ <circle cx="372" cy="504" r="13" fill="#7d0a0c"/>
+ <path d="M512 178 C384 178 282 232 256 338 C244 392 248 446 264 492 L286 548 L324 640 L360 742 L420 806 L512 822" fill="none" stroke="url(#rim)" stroke-width="6"/>
+<g transform="translate(-36 4)">
+ <circle cx="688" cy="500" r="300" fill="url(#halo)"/>
+ <rect x="128" y="495" width="840" height="10" fill="url(#beam)" filter="url(#b)"/>
+ <rect x="228" y="498" width="700" height="4" fill="url(#beam)"/>
+ <circle cx="688" cy="500" r="52" fill="url(#iris)"/>
+ <path d="M688 416 Q691 497 772 500 Q691 503 688 584 Q685 503 604 500 Q685 497 688 416Z" fill="#fff3e6"/></g>
+</g></g>
+<rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="4"/>
+</svg>
