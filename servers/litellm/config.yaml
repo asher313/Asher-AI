@@ -1,0 +1,22 @@
+# LiteLLM gateway — ONE local model, no cloud aliases.
+# install.sh fills __MODEL_ALIAS__ and __MODEL_PORT__ in from config/model.env.
+# Every client (UI, scripts, future agent loop) talks to :4000 with the master key
+# and asks for model "asher". Swapping the model = edit config/model.env, not this.
+model_list:
+  - model_name: __MODEL_ALIAS__
+    litellm_params:
+      model: openai/__MODEL_ALIAS__                 # "asher" = --served-model-name in serve-model.sh
+      api_base: http://127.0.0.1:__MODEL_PORT__/v1
+      api_key: "EMPTY"
+    model_info:
+      input_cost_per_token: 0             # local = free; silences the cost-map warnings
+      output_cost_per_token: 0
+
+litellm_settings:
+  telemetry: false
+  set_verbose: false
+  drop_params: true                       # unknown OpenAI params are dropped, not 400'd
+  request_timeout: 600
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

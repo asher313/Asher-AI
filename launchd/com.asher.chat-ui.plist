@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.asher.chat-ui</string>
+  <key>WorkingDirectory</key><string>__HOME__/ai-lab/apps/asher-chat-ui</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>exec /opt/homebrew/bin/npm run start</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HF_HUB_OFFLINE</key><string>1</string>
+    <key>HF_HUB_DISABLE_TELEMETRY</key><string>1</string>
+    <key>FASTEMBED_CACHE_PATH</key><string>__HOME__/ai-lab/data/fastembed-cache</string>
+    <key>NEXT_TELEMETRY_DISABLED</key><string>1</string>
+    <key>LITELLM_LOCAL_MODEL_COST_MAP</key><string>True</string>
+    <key>DO_NOT_TRACK</key><string>1</string>
+  </dict>
+  <!-- Asher AI v3: lifecycle is owned by Asher AI.app. RunAtLoad=false and NO KeepAlive:
+       registering this agent leaves it idle; start-all.sh kickstarts it; stop-all.sh boots it out.
+       A crash stays down and is reported by status.sh — never a silent respawn. -->
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/ai/chat-ui.out.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/ai/chat-ui.err.log</string>
+</dict>
+</plist>

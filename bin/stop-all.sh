@@ -1,17 +1,16 @@
 #!/bin/zsh
-# Stop everything and free the memory. Services return at next login.
+# stop-all.sh — Stop Asher AI and free the memory. bootout unloads the agent
+# (KeepAlive would otherwise respawn a killed PID). Idempotent.
 set -u
 U=$(id -u)
-print -r -- "── Stopping Asher AI ──────────────────────"
-for s in vllm-general vllm-fast vllm-coder vllm-unfiltered litellm chat-ui rag; do
-  [[ -f "$HOME/Library/LaunchAgents/com.asher.$s.plist" ]] || continue
-  # KeepAlive respawns a killed process — bootout is the only real stop.
+SERVICES=(chat-ui litellm rag model)
+echo "── Asher AI · stop ─────────────────────────"
+for s in $SERVICES; do
   launchctl bootout "gui/$U/com.asher.$s" 2>/dev/null \
-    && print -r -- "  stopped      com.asher.$s" \
-    || print -r -- "  (not running) com.asher.$s"
+    && echo "  stopped   com.asher.$s" || echo "  (idle)    com.asher.$s"
 done
-sleep 1
-open_ports=$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | grep -Eo ':(8200|8201|8202|8204|4000|3200|8800)' | sort -u | tr '\n' ' ')
-[[ -z "$open_ports" ]] && print -r -- "  all ports closed ✓" || print -r -- "  still open: $open_ports"
-print -r -- "  Memory freed."
+sleep 2
+open_ports=$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk '$9 ~ /:(8200|4000|3200|8800)$/ {print $9}' | sort -u | tr '\n' ' ')
+[[ -z "$open_ports" ]] && echo "  all ports closed ✓  (~18 GB freed as the model unloads)" || echo "  still open: $open_ports"
+echo "────────────────────────────────────────────"
 exit 0

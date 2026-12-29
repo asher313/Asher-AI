@@ -1,25 +1,32 @@
 #!/bin/zsh
-# Start the always-on services. On-demand lanes stay off (memory rule).
+# start-all.sh — Start Asher AI. NOTHING in this stack runs at login (RunAtLoad=false
+# on every plist); this script — via Asher AI.app or Terminal — is the only on-switch.
+# bootstrap registers the agent (idle), kickstart runs it. Both are idempotent.
 set -u
 U=$(id -u); LA="$HOME/Library/LaunchAgents"
-print -r -- "── Starting Asher AI ──────────────────────"
-for s in vllm-general vllm-fast litellm rag chat-ui; do
-  [[ -f "$LA/com.asher.$s.plist" ]] || continue
-  if launchctl bootstrap "gui/$U" "$LA/com.asher.$s.plist" 2>/dev/null; then
-    print -r -- "  started      com.asher.$s"
+SERVICES=(model litellm rag chat-ui)
+source "$HOME/ai-lab/config/model.env"
+echo "── Asher AI · start ────────────────────────"
+if ! "$HOME/ai-lab/bin/model-ready.sh"; then echo "  cannot start until the model is fully downloaded."; echo "────────────────────────────────────────────"; exit 1; fi
+for s in $SERVICES; do
+  launchctl bootstrap "gui/$U" "$LA/com.asher.$s.plist" 2>/dev/null
+  if launchctl kickstart "gui/$U/com.asher.$s" 2>/dev/null; then
+    echo "  started   com.asher.$s"
   else
-    launchctl kickstart "gui/$U/com.asher.$s" 2>/dev/null \
-      && print -r -- "  restarted    com.asher.$s" \
-      || print -r -- "  ERROR        com.asher.$s"
+    echo "  ERROR     com.asher.$s  (see ~/Library/Logs/ai/$s.err.log)"
   fi
 done
-print -r -- "  waiting for the model to load…"
-gen=000; ui=000
-for i in {1..150}; do
-  gen=$(curl -s -o /dev/null -w "%{http_code}" -m 1 http://127.0.0.1:8200/health 2>/dev/null)
-  ui=$(curl -s -o /dev/null -w "%{http_code}" -m 1 http://127.0.0.1:3200 2>/dev/null)
-  [[ "$gen" == "200" && "$ui" != "000" ]] && break
+echo "  loading $MODEL_LABEL (~16 GB from SSD, 20–60 s)…"
+m=000; g=000; u=000
+for i in {1..180}; do
+  m=$(curl -s -o /dev/null -w "%{http_code}" -m 1 "http://127.0.0.1:$MODEL_PORT/health" 2>/dev/null)
+  g=$(curl -s -o /dev/null -w "%{http_code}" -m 1 http://127.0.0.1:4000/health/liveliness 2>/dev/null)
+  u=$(curl -s -o /dev/null -w "%{http_code}" -m 1 http://127.0.0.1:3200 2>/dev/null)
+  [[ "$m" == "200" && "$g" == "200" && "$u" != "000" ]] && break
   sleep 1
 done
-[[ "$gen" == "200" ]] && print -r -- "  ready ✓" || print -r -- "  WARNING: model still loading — check ~/Library/Logs/ai/"
+echo "  model=$m  gateway=$g  ui=$u"
+if [[ "$m" == "200" && "$g" == "200" ]]; then echo "  ready ✓  → http://localhost:3200"
+else echo "  WARNING: not fully ready yet — run ~/ai-lab/bin/status.sh"; fi
+echo "────────────────────────────────────────────"
 exit 0

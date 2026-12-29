@@ -43,7 +43,17 @@ export function useConversations() {
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, MAX_CONVERSATIONS);
     setConversations(trimmed);
-    localStorage.setItem(KEY, JSON.stringify(trimmed));
+    // Browsers cap localStorage at a few MB. Drop the oldest chats rather than
+    // throwing and losing the newest one.
+    for (let keep = trimmed.length; keep > 0; keep = Math.floor(keep * 0.8)) {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(trimmed.slice(0, keep)));
+        return;
+      } catch {
+        /* full — retry with fewer */
+      }
+    }
+    if (!trimmed.length) localStorage.setItem(KEY, "[]");
   }, []);
 
   const upsert = useCallback(

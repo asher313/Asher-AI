@@ -10,6 +10,8 @@
  * State model:
  *   messages  — the conversation (what gets re-sent every turn)
  *   status    — idle | streaming | error
+ *   phase     — what the system is actually doing right now, for the UI:
+ *               retrieving (notes/web) → waiting (no token yet) → streaming
  *   meta      — which model/use case answered the last turn (for the UI)
  */
 
@@ -27,29 +29,39 @@ export interface Msg {
   tps?: number;
   /** true when generation stopped because it hit the max-token limit */
   cutoff?: boolean;
+  /** true when you pressed Stop; the partial reply is kept */
+  stopped?: boolean;
 }
+
+/**
+ * What the system is doing, asserted by this hook from the request itself.
+ * "retrieving" is only claimed when a lookup was actually asked for, and it
+ * ends when the response headers arrive, which the server sends after the
+ * lookups have finished.
+ */
+export type Phase = "idle" | "retrieving" | "waiting" | "streaming" | "error";
 
 export function useLocalChat() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [status, setStatus] = useState<"idle" | "streaming" | "error">("idle");
+  /** Asserted from what the request is doing — never guessed, never from the model. */
+  const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const stop = useCallback(() => {
-    abortRef.current?.abort();
-    setStatus("idle");
+    abortRef.current?.abort(); // send() keeps the partial reply and resets status
   }, []);
 
-  const clear = useCallback(() => {
-    setMessages([]);
-    setError(null);
-    setStatus("idle");
-  }, []);
-
+  /** Show another conversation. A reply still streaming belongs to the old one. */
   const setMessagesExternal = useCallback((msgs: Msg[]) => {
+    const running = abortRef.current;
+    abortRef.current = null;
+    running?.abort();
     setMessages(msgs);
     setError(null);
     setStatus("idle");
+    setPhase("idle");
   }, []);
 
   const send = useCallback(
@@ -68,6 +80,7 @@ export function useLocalChat() {
     ) => {
       setError(null);
       setStatus("streaming");
+      setPhase(overrides?.rag || overrides?.web ? "retrieving" : "waiting");
 
       const userMsg: Msg = { role: "user", content: text };
       // Snapshot history for the request BEFORE React state updates settle.
@@ -80,6 +93,8 @@ export function useLocalChat() {
       const t0 = performance.now();
       let firstTokenAt = 0;
       let tokenCount = 0;
+      let full = "";
+      let meta: Partial<Msg> = {};
 
       try {
         const res = await fetch("/api/chat", {
@@ -104,7 +119,6 @@ export function useLocalChat() {
         const reader = res.body!.getReader();
         const decoder = new TextDecoder();
         let buf = "";
-        let full = "";
         let finishReason: string | null = null;
 
         const patchLast = (patch: Partial<Msg>) =>
@@ -114,7 +128,11 @@ export function useLocalChat() {
             return next;
           });
 
-        patchLast({ model: routedModel, useCaseId: routedUseCase, cloud, web, rag });
+        // Headers are sent after the server's lookups finished, so the wait is over.
+        setPhase("waiting");
+
+        meta = { model: routedModel, useCaseId: routedUseCase, cloud, web, rag };
+        patchLast(meta);
 
         while (true) {
           const { done, value } = await reader.read();
@@ -133,7 +151,10 @@ export function useLocalChat() {
               if (parsed?.finish_reason) finishReason = parsed.finish_reason;
               const delta = parsed?.delta?.content;
               if (delta) {
-                if (!firstTokenAt) firstTokenAt = performance.now() - t0;
+                if (!firstTokenAt) {
+                  firstTokenAt = performance.now() - t0;
+                  setPhase("streaming");
+                }
                 tokenCount++;
                 full += delta;
                 patchLast({ content: full });
@@ -149,22 +170,30 @@ export function useLocalChat() {
         const cutoff = finishReason === "length";
         patchLast({ tps, cutoff });
         setStatus("idle");
+        setPhase("idle");
         onComplete?.([
           ...messages,
           userMsg,
-          { role: "assistant", content: full, model: routedModel, useCaseId: routedUseCase, cloud, web, rag, tps, cutoff },
+          { role: "assistant", content: full, ...meta, tps, cutoff },
         ]);
       } catch (err: unknown) {
-        if ((err as Error).name === "AbortError") {
-          setStatus("idle"); // user hit Stop — keep partial output
-        } else {
-          setError((err as Error).message);
-          setStatus("error");
+        // Save the question either way, plus whatever part of the reply arrived.
+        const partial: Msg[] = full ? [{ role: "assistant", content: full, ...meta, stopped: true }] : [];
+        const saved = [...messages, userMsg, ...partial];
+        // Aborted by opening another chat: that chat is on screen now, so only
+        // the saved copy of this one may change.
+        if (abortRef.current === controller) {
+          setMessages(saved);
+          const aborted = (err as Error).name === "AbortError";
+          setStatus(aborted ? "idle" : "error");
+          setPhase(aborted ? "idle" : "error");
+          if (!aborted) setError((err as Error).message);
         }
+        onComplete?.(saved);
       }
     },
     [messages],
   );
 
-  return { messages, status, error, send, stop, clear, setMessages: setMessagesExternal };
+  return { messages, status, phase, error, send, stop, setMessages: setMessagesExternal };
 }
