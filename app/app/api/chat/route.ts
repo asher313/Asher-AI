@@ -11,29 +11,13 @@
 
 import { NextRequest } from "next/server";
 import { getUseCase, ROUTABLE, type UseCase, type GenParams } from "@/lib/usecases";
+import { assembleMessages, gatewayErrorMessage, lastUserText, type ChatMessage, type ContextBlock } from "@/lib/messages";
 import { loadSkillContents } from "@/lib/skills";
 import { buildProjectContext } from "@/lib/projects";
 import { fetchPageText, formatResults, webSearch } from "@/lib/webSearch";
 
-/** Insert a system message right before the last user message. */
-function injectBeforeLastUser(msgs: ChatMessage[], content: string) {
-  const lastUser = [...msgs].reverse().find((m) => m.role === "user");
-  const idx = lastUser ? msgs.lastIndexOf(lastUser) : msgs.length;
-  msgs.splice(idx, 0, { role: "system", content });
-}
-
-const DISREGARD_DENIALS =
-  "IMPORTANT: this capability is ENABLED right now via the app's retrieval pipeline. " +
-  "Disregard any earlier statements in this conversation (including your own) claiming " +
-  "you lack access — toggle state can change between messages and only THIS notice reflects the current state.";
-
 const BASE = process.env.LITELLM_BASE_URL ?? "http://127.0.0.1:4000";
 const KEY = process.env.LITELLM_MASTER_KEY ?? "";
-
-interface ChatMessage {
-  role: "user" | "assistant" | "system";
-  content: string;
-}
 
 interface Overrides {
   systemPrompt?: string;
@@ -85,6 +69,51 @@ async function autoRoute(messages: ChatMessage[]): Promise<UseCase> {
   }
 }
 
+interface Lookup {
+  used: boolean;
+  block: ContextBlock;
+}
+
+async function searchKnowledge(question: string): Promise<Lookup> {
+  const label = "KNOWLEDGE SEARCH";
+  try {
+    const res = await fetch(`${RAG_BASE}/query`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: question.slice(0, 1000), top_k: 5 }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { results?: { score: number; source: string; text: string }[] };
+    const results = (data.results ?? []).filter((r) => r.score > 0.35);
+    if (!results.length) {
+      return { used: false, block: { label, body: "The search ran but found nothing relevant." } };
+    }
+    const excerpts = results.map((r, i) => `[${i + 1}] (${r.source})\n${r.text}`).join("\n\n");
+    return {
+      used: true,
+      block: { label, body: `Excerpts from the user's notes. Cite as [n] with the source name.\n\n${excerpts}` },
+    };
+  } catch {
+    return { used: false, block: { label, body: "The knowledge service did not respond, so no notes were searched." } };
+  }
+}
+
+async function searchWeb(question: string): Promise<Lookup> {
+  const label = "WEB SEARCH";
+  try {
+    const q = question.slice(0, 400);
+    const results = await webSearch(q);
+    if (!results.length) return { used: false, block: { label, body: "The search returned no usable results." } };
+    // Snippets are often thin — pull real content from the top result too.
+    const page = await fetchPageText(results[0].url);
+    const body = formatResults(q, results) + (page ? `\n\nPage content from [1] (${results[0].url}):\n${page}` : "");
+    return { used: true, block: { label, body } };
+  } catch {
+    return { used: false, block: { label, body: "The web search failed, so nothing was looked up." } };
+  }
+}
+
 export async function POST(req: NextRequest) {
   const { messages, useCaseId, overrides } = (await req.json()) as {
     messages: ChatMessage[];
@@ -130,71 +159,15 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const finalMessages: ChatMessage[] =
-    systemPrompt && messages[0]?.role !== "system"
-      ? [{ role: "system", content: systemPrompt }, ...messages]
-      : [...messages];
-
-  // 📚 RAG mode: ALWAYS inject a status note when the toggle is on, so the
-  // model can never claim "no vault access" (and can't trust stale denials).
-  let ragUsed = false;
-  if (overrides?.rag) {
-    const lastUser = [...finalMessages].reverse().find((m) => m.role === "user");
-    let block = "Knowledge search ran but found no relevant excerpts for this query.";
-    if (lastUser) {
-      try {
-        const r = await fetch(`${RAG_BASE}/query`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: lastUser.content.slice(0, 1000), top_k: 5 }),
-          signal: AbortSignal.timeout(15000),
-        }).then((x) => x.json());
-        const results = (r.results ?? []).filter((x: { score: number }) => x.score > 0.35);
-        if (results.length) {
-          block =
-            `Relevant excerpts from your knowledge base:\n\n` +
-            results
-              .map((x: { source: string; text: string }, i: number) => `[${i + 1}] (${x.source})\n${x.text}`)
-              .join("\n\n") +
-            `\n\nUse these excerpts where relevant and cite as [n] with the source name.`;
-          ragUsed = true;
-        }
-      } catch {
-        block = "Knowledge search is enabled but the retrieval service did not respond.";
-      }
-    }
-    injectBeforeLastUser(
-      finalMessages,
-      `[KNOWLEDGE SEARCH — ENABLED] ${DISREGARD_DENIALS}\n\n${block}`,
-    );
-  }
-
-  // 🌐 Web mode: search + fetch the top result's page text; ALWAYS inject status.
-  let webUsed = false;
-  if (overrides?.web) {
-    const lastUser = [...finalMessages].reverse().find((m) => m.role === "user");
-    let block = "Web search ran but returned no usable results for this query.";
-    if (lastUser) {
-      try {
-        const q = lastUser.content.slice(0, 400);
-        const results = await webSearch(q);
-        if (results.length) {
-          block = formatResults(q, results);
-          // Snippets are often thin (e.g. weather sites) — pull real content
-          // from the top result so current-data questions are answerable.
-          const page = await fetchPageText(results[0].url);
-          if (page) block += `\n\nPage content from [1] (${results[0].url}):\n${page}`;
-          webUsed = true;
-        }
-      } catch {
-        block = "Web search is enabled but the search request failed (network or search engine issue).";
-      }
-    }
-    injectBeforeLastUser(
-      finalMessages,
-      `[WEB SEARCH — ENABLED] ${DISREGARD_DENIALS}\n\n${block}`,
-    );
-  }
+  // 📚 / 🌐 lookups are independent, so run them together. Each ALWAYS yields a
+  // block while its toggle is on, so the model is told the true state.
+  const question = lastUserText(messages);
+  const [rag, web] = await Promise.all([
+    overrides?.rag ? searchKnowledge(question) : null,
+    overrides?.web ? searchWeb(question) : null,
+  ]);
+  const blocks = [rag?.block, web?.block].filter((b): b is ContextBlock => !!b);
+  const finalMessages = assembleMessages(systemPrompt, messages, blocks);
 
   const upstream = await fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
@@ -205,20 +178,24 @@ export async function POST(req: NextRequest) {
       ...params,
       stream: true,
     }),
-  });
+    // Pressing Stop closes the browser request; pass that on so the model stops
+    // generating instead of finishing a reply nobody will read.
+    signal: req.signal,
+  }).catch((e: Error) => e);
+
+  if (upstream instanceof Error) {
+    if (req.signal.aborted) return new Response(null, { status: 499 });
+    return Response.json(
+      { error: "The gateway isn't running. Open the Asher AI app and choose Start." },
+      { status: 502 },
+    );
+  }
 
   if (!upstream.ok || !upstream.body) {
     const detail = await upstream.text().catch(() => "");
-    // On-demand lanes fail closed on purpose — never silently fall back to a
-    // different model than the one the UI says is answering.
-    const hint =
-      useCase.id === "unfiltered" || useCase.id === "code"
-        ? ` — the ${useCase.label} model isn't running. Open the model picker and click Start (or run \`~/ai-lab/bin/${useCase.id === "code" ? "coder" : "unfiltered"}.sh on\`).`
-        : "";
-    return Response.json(
-      { error: `Gateway error ${upstream.status}${hint}${hint ? "" : `: ${detail.slice(0, 300)}`}` },
-      { status: 502 },
-    );
+    // Fail closed on purpose — never silently answer from a different model
+    // than the one the UI names.
+    return Response.json({ error: gatewayErrorMessage(upstream.status, detail, useCase) }, { status: 502 });
   }
 
   return new Response(upstream.body, {
@@ -228,8 +205,8 @@ export async function POST(req: NextRequest) {
       "x-routed-usecase": useCase.id,
       "x-routed-model": useCase.alias,
       "x-cloud": useCase.cloud ? "1" : "0",
-      "x-web": webUsed ? "1" : "0",
-      "x-rag": ragUsed ? "1" : "0",
+      "x-web": web?.used ? "1" : "0",
+      "x-rag": rag?.used ? "1" : "0",
     },
   });
 }
