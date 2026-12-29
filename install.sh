@@ -257,12 +257,35 @@ step "Registering background services"
 # Nothing starts at login: RunAtLoad=false and no KeepAlive on every job.
 # Asher AI.app is the only on/off switch, so the model never holds memory
 # you didn't ask it to hold.
+# bootout is asynchronous. A 16 GB model takes seconds to unload, and
+# bootstrapping while the old job is still going away fails — silently, if
+# you discard the error — and leaves a service that cannot start. So wait
+# for the job to actually be gone, and say so if registering fails.
+gone() {
+  local i
+  for i in {1..60}; do
+    launchctl print "gui/$(id -u)/com.asher.$1" >/dev/null 2>&1 || return 0
+    sleep 0.5
+  done
+  return 1
+}
+REG_FAILED=0
 for s in $SERVICES; do
   sed "s|__HOME__|$HOME|g" "$REPO_DIR/launchd/com.asher.$s.plist" > "$LA/com.asher.$s.plist"
   launchctl bootout "gui/$(id -u)/com.asher.$s" 2>/dev/null
-  launchctl bootstrap "gui/$(id -u)" "$LA/com.asher.$s.plist" 2>/dev/null
+  if ! gone "$s"; then
+    warn "com.asher.$s is still shutting down after 30s; registering anyway"
+  fi
+  if ! err=$(launchctl bootstrap "gui/$(id -u)" "$LA/com.asher.$s.plist" 2>&1); then
+    warn "could not register com.asher.$s: ${err:-unknown error}"
+    REG_FAILED=1
+  fi
 done
-ok "Registered, idle until you start them"
+if (( REG_FAILED )); then
+  warn "Some services did not register. Run ~/ai-lab/bin/start-all.sh and then status.sh."
+else
+  ok "Registered, idle until you start them"
+fi
 
 # ── 10. the launcher app ─────────────────────────────────────────────────────
 step "Creating Asher AI.app"

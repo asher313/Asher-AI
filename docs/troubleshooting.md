@@ -120,6 +120,14 @@ Search goes to a local SearXNG instance if one is configured and to the configur
 
 ---
 
+## What ends up in the logs
+
+`model.err.log` contains a 300-character preview of each message you send: vllm-mlx logs it at INFO and the serving command is deliberately left untouched here. The log folder is `chmod 700`. If you want it gone, pipe the server's output in `bin/serve-model.sh` — that file is yours, not this repository's.
+
+Nothing else logs message text. The gateway logs model name and timing, the knowledge service logs query counts, the app logs requests.
+
+---
+
 ## When to ask the model instead of the logs
 
 Don't. The model has no knowledge of its own state: whether it searched, which model answered, why it stopped. Every one of those is asserted by the app from a response header or a process check, and shown in the interface. If the interface and the model disagree, the interface is right.

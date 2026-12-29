@@ -136,7 +136,7 @@ Anything built on top of this system should preserve that pattern.
 - The browser never sees a key: `/api/chat` is a server-side proxy.
 - **Loopback is not origin isolation.** A website open in your browser can still POST to `127.0.0.1`. `app/middleware.ts` rejects cross-site state-changing requests and unknown `Host` headers. To serve the app under another name (Tailscale Serve), set `ASHER_ALLOWED_HOSTS` in `.env.local`.
 - Notes and web pages go into the user turn inside `<context>` tags, never into the system prompt, and a closing tag inside retrieved text is stripped. That lowers the risk of prompt injection; it does not remove it.
-- Your messages are kept out of the model server's logs.
+- **Your messages do appear in one log.** vllm-mlx writes a 300-character preview of each message to `~/Library/Logs/ai/model.err.log` at INFO level. That folder is `chmod 700`, so only your account can read it, and nothing is sent anywhere. Silencing it means piping the server's output in `bin/serve-model.sh`, and this repository does not touch that file — see *The model* above. Change it yourself if you want it gone.
 - Inference runs under `launchd` as your user, never in Docker — containers on macOS cannot reach Metal.
 - The app shells out to nothing. There is no endpoint that runs a script.
 

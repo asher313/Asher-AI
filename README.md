@@ -135,7 +135,7 @@ The same checks run on every pull request. The app's message assembly and reques
 
 - Every service binds `127.0.0.1`, and other websites open in your browser cannot call the app.
 - Web search is **off** by default. When it is on, your search terms go to the search engine.
-- Your messages are kept out of the model server's log files.
+- **Your messages do appear in one log.** vllm-mlx writes a 300-character preview of each message to `~/Library/Logs/ai/model.err.log` at INFO level. That folder is `chmod 700`, so only your account can read it, and nothing is sent anywhere. Silencing it means piping the server's output in `bin/serve-model.sh`, and this repository does not touch that file — see *The model* above. Change it yourself if you want it gone.
 - Notes and web pages reach the model as data inside the user turn, never as instructions.
 - The gateway key is generated on your Mac at install time, stored `0600`, and never committed.
 - No telemetry, no analytics, no account.
