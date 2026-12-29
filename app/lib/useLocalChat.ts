@@ -10,6 +10,8 @@
  * State model:
  *   messages  — the conversation (what gets re-sent every turn)
  *   status    — idle | streaming | error
+ *   phase     — what the system is actually doing right now, for the UI:
+ *               retrieving (notes/web) → waiting (no token yet) → streaming
  *   meta      — which model/use case answered the last turn (for the UI)
  */
 
@@ -31,9 +33,19 @@ export interface Msg {
   stopped?: boolean;
 }
 
+/**
+ * What the system is doing, asserted by this hook from the request itself.
+ * "retrieving" is only claimed when a lookup was actually asked for, and it
+ * ends when the response headers arrive, which the server sends after the
+ * lookups have finished.
+ */
+export type Phase = "idle" | "retrieving" | "waiting" | "streaming" | "error";
+
 export function useLocalChat() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [status, setStatus] = useState<"idle" | "streaming" | "error">("idle");
+  /** Asserted from what the request is doing — never guessed, never from the model. */
+  const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -49,6 +61,7 @@ export function useLocalChat() {
     setMessages(msgs);
     setError(null);
     setStatus("idle");
+    setPhase("idle");
   }, []);
 
   const send = useCallback(
@@ -67,6 +80,7 @@ export function useLocalChat() {
     ) => {
       setError(null);
       setStatus("streaming");
+      setPhase(overrides?.rag || overrides?.web ? "retrieving" : "waiting");
 
       const userMsg: Msg = { role: "user", content: text };
       // Snapshot history for the request BEFORE React state updates settle.
@@ -114,6 +128,9 @@ export function useLocalChat() {
             return next;
           });
 
+        // Headers are sent after the server's lookups finished, so the wait is over.
+        setPhase("waiting");
+
         meta = { model: routedModel, useCaseId: routedUseCase, cloud, web, rag };
         patchLast(meta);
 
@@ -134,7 +151,10 @@ export function useLocalChat() {
               if (parsed?.finish_reason) finishReason = parsed.finish_reason;
               const delta = parsed?.delta?.content;
               if (delta) {
-                if (!firstTokenAt) firstTokenAt = performance.now() - t0;
+                if (!firstTokenAt) {
+                  firstTokenAt = performance.now() - t0;
+                  setPhase("streaming");
+                }
                 tokenCount++;
                 full += delta;
                 patchLast({ content: full });
@@ -150,6 +170,7 @@ export function useLocalChat() {
         const cutoff = finishReason === "length";
         patchLast({ tps, cutoff });
         setStatus("idle");
+        setPhase("idle");
         onComplete?.([
           ...messages,
           userMsg,
@@ -165,6 +186,7 @@ export function useLocalChat() {
           setMessages(saved);
           const aborted = (err as Error).name === "AbortError";
           setStatus(aborted ? "idle" : "error");
+          setPhase(aborted ? "idle" : "error");
           if (!aborted) setError((err as Error).message);
         }
         onComplete?.(saved);
@@ -173,5 +195,5 @@ export function useLocalChat() {
     [messages],
   );
 
-  return { messages, status, error, send, stop, setMessages: setMessagesExternal };
+  return { messages, status, phase, error, send, stop, setMessages: setMessagesExternal };
 }

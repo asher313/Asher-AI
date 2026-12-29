@@ -16,10 +16,13 @@ import { DEFAULT_USE_CASE_ID, MODEL_LABEL, USE_CASES } from "@/lib/usecases";
 import { computeUsage } from "@/lib/context";
 import { SettingsMap, effectiveUseCase, loadSettings, resetUseCase, saveSettings } from "@/lib/settings";
 import { useLocalChat } from "@/lib/useLocalChat";
+import { THEMES, useTheme } from "@/lib/theme";
+import { StatusRail } from "./StatusRail";
 import { newId, useConversations } from "@/lib/useConversations";
 
 export default function ChatPage() {
-  const { messages, status, error, send, stop, setMessages } = useLocalChat();
+  const { messages, status, phase, error, send, stop, setMessages } = useLocalChat();
+  const { theme, setTheme, effects, setEffects } = useTheme();
   const { conversations, activeId, setActiveId, upsert, remove } = useConversations();
 
   const [useCaseId, setUseCaseId] = useState(DEFAULT_USE_CASE_ID);
@@ -244,7 +247,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="app">
+    <div className="app" data-phase={phase}>
       {/* ───────────── Sidebar ───────────── */}
       <aside className="sidebar">
         <div className="brand">
@@ -362,6 +365,9 @@ export default function ChatPage() {
               <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss">×</button>
             </div>
           )}
+          {/* What the system is doing right now, asserted by the hook, never guessed. */}
+          <StatusRail phase={phase} offline={health ? !health.model : false} />
+
           {/* Context-window meter — everything the model will see vs. its 32k limit */}
           <div className={`ctx-meter ${usage.level}`}>
             <div className="ctx-bar">
@@ -628,6 +634,41 @@ export default function ChatPage() {
               value={active.params.maxTokens}
               onChange={(e) => updateSetting({ params: { maxTokens: +e.target.value } })}
             />
+          </label>
+
+          <div className="field">
+            <span>Theme</span>
+            <div className="theme-grid" role="radiogroup" aria-label="Theme">
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === t.id}
+                  className={`theme-swatch ${theme === t.id ? "active" : ""}`}
+                  onClick={() => setTheme(t.id)}
+                  title={t.note}
+                >
+                  <span className="sw" aria-hidden="true">
+                    <i style={{ background: t.swatch[0] }} />
+                    <i style={{ background: t.swatch[1] }} />
+                  </span>
+                  <span className="sw-label">{t.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="field toggle-field">
+            <input
+              type="checkbox"
+              checked={effects === "full"}
+              onChange={(e) => setEffects(e.target.checked ? "full" : "plain")}
+            />
+            <span>
+              Depth and motion
+              <em>Translucency and glow. Turn off if the browser competes with the model for the GPU.</em>
+            </span>
           </label>
 
           <button

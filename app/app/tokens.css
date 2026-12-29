@@ -1,0 +1,157 @@
+/* ──────────────────────────────────────────────────────────────
+   Design tokens.
+
+   Two layers, deliberately:
+
+   1. A theme sets a small number of PALETTE tokens (--bg … --error).
+      Add a theme by adding one [data-theme] block and nothing else.
+   2. Everything else — radii, motion, elevation, hairlines, glow —
+      is shared, so themes cannot drift apart structurally.
+
+   No component should contain a literal colour. If you need one,
+   it belongs here under a name that says what it is for.
+   ────────────────────────────────────────────────────────────── */
+
+:root {
+  /* Type */
+  --serif: "New York", "Iowan Old Style", Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+
+  /* Radii — nested corners share an inset, so the inner radius is derived */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+  --r-pill: 999px;
+
+  /* Motion. One ease for entrances, one for exits, one spring-ish for press.
+     Durations are short: this is a tool, not a title sequence. */
+  --in: 220ms;
+  --out: 140ms;
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.2, 1.1);
+
+  /* Elevation */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.18);
+  --shadow-2: 0 8px 28px rgb(0 0 0 / 0.28);
+  --shadow-3: 0 18px 50px rgb(0 0 0 / 0.42);
+
+  /* Hairlines and washes, derived from the theme so they follow it */
+  --hairline: color-mix(in srgb, var(--border) 72%, transparent);
+  --wash: color-mix(in srgb, var(--accent) 10%, transparent);
+  --wash-strong: color-mix(in srgb, var(--accent) 18%, transparent);
+  --glow: color-mix(in srgb, var(--accent) 45%, transparent);
+  --glow-2: color-mix(in srgb, var(--accent-2) 40%, transparent);
+
+  /* Translucency. Applied to exactly two static surfaces (rail, composer)
+     so a blurred layer never sits under moving content. */
+  --glass: color-mix(in srgb, var(--bg-deep) 72%, transparent);
+  --glass-blur: blur(22px) saturate(160%);
+}
+
+/* ── Nebula — the default. Deep indigo, cyan signal, violet counterpoint. */
+:root,
+[data-theme="nebula"] {
+  --bg: oklch(0.175 0.024 266);
+  --bg-deep: oklch(0.135 0.028 266);
+  --panel: oklch(0.225 0.027 266);
+  --panel-2: oklch(0.275 0.030 266);
+  --border: oklch(0.345 0.035 266);
+  --text: oklch(0.955 0.008 266);
+  --dim: oklch(0.700 0.022 266);
+  --accent: oklch(0.800 0.135 197);
+  --accent-2: oklch(0.700 0.150 295);
+  --accent-ink: oklch(0.160 0.040 240);
+  --user-bubble: oklch(0.265 0.032 266);
+  --ok: oklch(0.780 0.145 160);
+  --warn: oklch(0.820 0.140 85);
+  --error: oklch(0.700 0.170 22);
+}
+
+/* ── Ember — the original warm palette, kept so nothing feels lost. */
+[data-theme="ember"] {
+  --bg: #262624;
+  --bg-deep: #1f1e1c;
+  --panel: #30302e;
+  --panel-2: #3a3a37;
+  --border: #45443f;
+  --text: #eceae4;
+  --dim: #a8a49a;
+  --accent: #d97757;
+  --accent-2: #e8a24c;
+  --accent-ink: #1f1208;
+  --user-bubble: #3d3a33;
+  --ok: #58a66a;
+  --warn: #e8a24c;
+  --error: #e5695e;
+}
+
+/* ── Vapor — magenta and violet, the loudest of the set. */
+[data-theme="vapor"] {
+  --bg: oklch(0.180 0.030 310);
+  --bg-deep: oklch(0.135 0.035 310);
+  --panel: oklch(0.232 0.034 310);
+  --panel-2: oklch(0.282 0.040 310);
+  --border: oklch(0.355 0.048 310);
+  --text: oklch(0.960 0.010 310);
+  --dim: oklch(0.705 0.028 310);
+  --accent: oklch(0.775 0.165 335);
+  --accent-2: oklch(0.740 0.140 265);
+  --accent-ink: oklch(0.160 0.050 330);
+  --user-bubble: oklch(0.272 0.040 310);
+  --ok: oklch(0.790 0.140 165);
+  --warn: oklch(0.830 0.140 85);
+  --error: oklch(0.705 0.180 20);
+}
+
+/* ── Reactor — near-black with amber instrumentation. */
+[data-theme="reactor"] {
+  --bg: oklch(0.155 0.008 90);
+  --bg-deep: oklch(0.115 0.010 90);
+  --panel: oklch(0.205 0.010 90);
+  --panel-2: oklch(0.255 0.013 90);
+  --border: oklch(0.330 0.018 90);
+  --text: oklch(0.950 0.008 90);
+  --dim: oklch(0.690 0.015 90);
+  --accent: oklch(0.805 0.145 80);
+  --accent-2: oklch(0.790 0.150 150);
+  --accent-ink: oklch(0.150 0.030 80);
+  --user-bubble: oklch(0.250 0.014 90);
+  --ok: oklch(0.790 0.150 150);
+  --warn: oklch(0.820 0.140 70);
+  --error: oklch(0.700 0.175 25);
+}
+
+/* ── Daylight — the one light theme. Same structure, inverted. */
+[data-theme="daylight"] {
+  --bg: oklch(0.985 0.003 250);
+  --bg-deep: oklch(0.955 0.006 250);
+  --panel: oklch(1 0 0);
+  --panel-2: oklch(0.945 0.008 250);
+  --border: oklch(0.880 0.010 250);
+  --text: oklch(0.240 0.020 265);
+  --dim: oklch(0.520 0.020 265);
+  --accent: oklch(0.560 0.140 232);
+  --accent-2: oklch(0.520 0.160 295);
+  --accent-ink: oklch(0.995 0 0);
+  --user-bubble: oklch(0.935 0.012 250);
+  --ok: oklch(0.560 0.130 155);
+  --warn: oklch(0.620 0.140 70);
+  --error: oklch(0.550 0.190 25);
+
+  --shadow-1: 0 1px 2px rgb(16 24 40 / 0.06);
+  --shadow-2: 0 8px 24px rgb(16 24 40 / 0.08);
+  --shadow-3: 0 18px 44px rgb(16 24 40 / 0.14);
+  --glass: color-mix(in srgb, var(--bg-deep) 78%, transparent);
+}
+
+/* Effects off: no blur, no glow, no translucency. Same layout, same colours.
+   Set it when the browser is competing with the model for the GPU. */
+[data-effects="plain"] {
+  --glass: var(--bg-deep);
+  --glass-blur: none;
+  --glow: transparent;
+  --glow-2: transparent;
+}
