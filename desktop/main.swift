@@ -89,6 +89,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     private var starter: Process?
     private var attempt = 0            // a stale callback from an earlier start must not act on a later one
     private var startedAt = Date()
+    private var readyToExit = false
+    private var systemIsWaiting = false
+    private var reopenRequested = false
     private var screen: [String: Any] = [:]
     private var screenShown = false
     private var signalSource: DispatchSourceSignal?
@@ -100,7 +103,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         // `kill` and the installer send SIGTERM. Treat it as Quit.
         signal(SIGTERM, SIG_IGN)
         let s = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        s.setEventHandler { NSApp.terminate(nil) }
+        s.setEventHandler { [weak self] in self?.quit() }
         s.resume()
         signalSource = s
         start()
@@ -174,42 +177,67 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        NSApp.terminate(nil)
+        quit()
         return false   // stay visible, saying what is happening, until the services are gone
     }
 
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if phase != .stopping {
-            let wasOnline = phase == .online
-            send("stop")   // a reply in progress is saved as far as it got
-            phase = .stopping
-            attempt += 1
-            starter?.terminate()
-            window.makeKeyAndOrderFront(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + (wasOnline ? 0.4 : 0)) {
-                self.showScreen(["mode": "stopping"])
-                self.stopThenQuit()
-            }
+    /// The one way out. The app keeps running normally while the services stop
+    /// and only then terminates, so it can still draw, and still be reopened.
+    @objc func quit() {
+        guard phase != .stopping else { return }
+        let wasOnline = phase == .online
+        send("stop")   // a reply in progress is saved as far as it got
+        phase = .stopping
+        reopenRequested = false
+        attempt += 1
+        starter?.terminate()
+        window.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (wasOnline ? 0.4 : 0)) {
+            self.showScreen(["mode": "stopping"])
+            self.stopServices()
         }
-        return .terminateLater
     }
 
-    private func stopThenQuit() {
+    private func stopServices() {
         runScript("stop-all.sh") { code, output in
-            if code == 0 { return NSApp.reply(toApplicationShouldTerminate: true) }
+            if code == 0 { return self.servicesStopped() }
             let a = NSAlert()
             a.alertStyle = .warning
             a.messageText = "Some Asher AI services did not stop"
             a.informativeText = String(output.suffix(600))
             a.addButton(withTitle: "Try Again")
             a.addButton(withTitle: "Quit Anyway")
-            if a.runModal() == .alertFirstButtonReturn { self.stopThenQuit() }
-            else { NSApp.reply(toApplicationShouldTerminate: true) }
+            if a.runModal() == .alertFirstButtonReturn { self.stopServices() } else { self.servicesStopped() }
         }
+    }
+
+    private func servicesStopped() {
+        if systemIsWaiting { return NSApp.reply(toApplicationShouldTerminate: true) }
+        if reopenRequested { return start() }
+        readyToExit = true
+        NSApp.terminate(nil)
+    }
+
+    /// Dock → Quit, a quit request from another app, and logging out arrive here.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if readyToExit { return .terminateNow }
+        // Log out, restart and shut down give a reason. macOS must be told to
+        // wait for us; a plain "cancel" would call the whole log-out off.
+        // .terminateLater is used only here: it parks the main queue if entered
+        // from a main-queue block, and then nothing would ever stop.
+        let reason = NSAppleEventManager.shared().currentAppleEvent?
+            .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
+        if reason != nil { systemIsWaiting = true }
+        quit()
+        return reason != nil ? .terminateLater : .terminateCancel
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         window.makeKeyAndOrderFront(nil)
+        if phase == .stopping {   // opened again before it had finished closing
+            reopenRequested = true
+            showScreen(["mode": "restarting"])
+        }
         return true
     }
 
@@ -324,7 +352,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         switch body["command"] as? String {
         case "restart": restartServices()
         case "logs": showLogs()
-        case "quit": NSApp.terminate(nil)
+        case "quit": quit()
         default: break
         }
     }
@@ -440,7 +468,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             item("Show Logs in Finder", #selector(showLogs), mine: true), line(),
             item("Hide Asher AI", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]), line(),
-            item("Quit Asher AI and Stop Services", #selector(NSApplication.terminate(_:)), "q"),
+            item("Quit Asher AI and Stop Services", #selector(quit), "q", mine: true),
         ])
         _ = menu("File", [
             item("New Chat", #selector(newChat), "n", mine: true), line(),
