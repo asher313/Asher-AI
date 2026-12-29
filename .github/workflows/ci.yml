@@ -28,4 +28,4 @@ jobs:
       - run: pytest -q tests
       - run: sudo apt-get update -q && sudo apt-get install -yq zsh
       - name: Shell syntax
-        run: for f in install.sh bin/*.sh config/*.sh; do zsh -n "$f"; done
+        run: for f in install.sh bin/*.sh; do zsh -n "$f"; done

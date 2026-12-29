@@ -31,10 +31,25 @@ class FakeEmbedding:
             yield v
 
 
+class FakeReranker:
+    def __init__(self, **_):
+        pass
+
+    def rerank(self, query, docs):
+        # Longest overlap with the query wins; enough to exercise the code path.
+        for d in docs:
+            yield float(len(set(d.lower().split()) & set(query.lower().split())))
+
+
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("RAG_DATA_DIR", str(tmp_path / "db"))
     monkeypatch.setitem(sys.modules, "fastembed", types.SimpleNamespace(TextEmbedding=FakeEmbedding))
+    monkeypatch.setitem(
+        sys.modules,
+        "fastembed.rerank.cross_encoder",
+        types.SimpleNamespace(TextCrossEncoder=FakeReranker),
+    )
     service = load("rag_app", ROOT / "rag/app.py")
     http = TestClient(service.app)
     indexer = load("index_notes", ROOT / "bin/index_notes.py")

@@ -2,17 +2,15 @@
 
 # ✦ Asher AI
 
-**Your own private AI, running entirely on your Mac.**
+**A private AI assistant that runs entirely on one Mac.**
 
-No account. No subscription. No data leaving your machine.
+No account. No subscription. Nothing leaves the machine.
 
 </div>
 
 ---
 
-Asher AI is a ChatGPT/Claude-style app that runs open-weight AI models directly on Apple Silicon. You get a chat window, projects with knowledge files, file attachments, optional web search, and the ability to chat with your own notes — all of it local.
-
-One command installs it. The installer looks at your Mac and picks models that will actually run well on it.
+Asher AI is a Claude-style chat app over a single open-weights model served locally on Apple Silicon: projects with knowledge files, file attachments, your own notes as a searchable knowledge base, and optional web search. One model, one gateway, one on/off switch.
 
 ```bash
 git clone https://github.com/asher313/Asher-AI.git
@@ -20,153 +18,92 @@ cd Asher-AI
 ./install.sh
 ```
 
-Then open **Asher AI** from your Applications folder and drag it to your Dock.
+Then open **Asher AI** from your Applications folder and drag it to the Dock. Launching it starts the stack; quitting it stops the model and frees the memory.
 
 ---
 
-## Will it run on my Mac?
+## What it needs
 
-| You need | Why |
+| Requirement | Why |
 |---|---|
-| **Apple Silicon** (M1 or newer) | The inference engine (MLX) uses the Apple GPU. Intel Macs can't run it. |
-| **16 GB memory minimum** | The AI model has to fit in memory. Below 16 GB it swaps constantly and is unusable. |
+| **Apple Silicon** (M1 or newer) | MLX runs inference on the Apple GPU. |
+| **32 GB unified memory or more** | The model is about 16 GB resident and macOS wants ~10 GB. |
 | **macOS 14 (Sonoma) or newer** | Required by the runtime. |
-| **~15–65 GB free disk** | For the model files. The installer tells you the exact number before downloading. |
+| **~40 GB free disk** | Weights are downloaded once, then copied for serving. |
 
-Not sure? Just run `./install.sh` — it checks everything first and tells you what it found before changing anything.
-
----
-
-## What you get, by Mac
-
-The installer detects your memory and picks a tier. Bigger Macs get bigger, smarter models.
-
-| Your Mac | Everyday model | Also included | Download |
-|---|---|---|---|
-| **16 GB** | Qwen3-4B | unfiltered lane | ~10 GB |
-| **24 GB** | Qwen3-14B | fast router, unfiltered lane | ~18 GB |
-| **36 GB** | Qwen3-30B-A3B *(MoE)* | fast router, coding lane, unfiltered lane | ~37 GB |
-| **64 GB+** | Qwen3.6-35B-A3B *(MoE)* | fast router, 30B coding lane, unfiltered lane | ~64 GB |
-
-> **Why the 30B model is fast:** Qwen3-30B-A3B is a *Mixture-of-Experts* model — 30 billion parameters total, but only ~3 billion are used for any given word. It reads far less memory per token than a normal 30B model, so it runs at roughly 119 words/second on an M4 Max while punching well above its weight.
-
-Force a different tier if you know what you're doing: `./install.sh --tier 24`
+`./install.sh` checks all of this before changing anything.
 
 ---
 
-## The model lanes
+## The model
 
-Switch between these in the app with one click.
+One model, chosen in [`config/model.env`](config/model.env) and nowhere else: an abliterated **Qwen3.8-27B** (Heretic-ARA, mixed 4/8-bit MLX), served by `vllm-mlx` on `127.0.0.1:8200` behind a LiteLLM gateway on `:4000`.
 
-| Lane | What it's for |
-|---|---|
-| **✦ Auto** | Picks the right model for each message automatically. |
-| **◆ General** | The everyday brain. Default for everything. |
-| **▸ Fast** | Sub-second answers for quick lookups. |
-| **⌘ Coding** | Code generation, debugging, review. Starts on demand. |
-| **⚗ NO RED TAPE** | Refusal behaviour removed. Starts on demand. **Read the warning below.** |
-| **☁ Claude** | Anthropic's Claude. Off by default — this is the *only* lane that sends data off your Mac, and it asks first. |
+Abliteration removes refusal behaviour from the weights. That direction is entangled with hedging and uncertainty, so the model also **states things it does not know with full confidence**. Treat its output as a draft to verify. The app says so in the model picker rather than hiding it.
 
-### About the unfiltered lane
-
-Asher AI ships with an **abliterated** model — one whose refusal behaviour has been surgically removed from the weights, so it answers things a normal assistant declines.
-
-Be honest with yourself about the trade. Refusal is entangled with *hedging* and *uncertainty*, so removing it doesn't just remove "I can't help with that" — it also removes a lot of "I'm not sure." These models reason slightly worse and **hallucinate more confidently** than the model they were built from. Treat their output as a draft to verify, never as a source.
-
-That's why this lane is built the way it is:
-- it is **never** selected automatically — you have to pick it deliberately
-- it **never** gets tools (no file access, no shell, no web actions)
-- it has **no fallback** — if it's off, you get an error, not a quiet answer from a different model
-
-The everyday model is the better assistant for almost everything. This lane is there for when you specifically want it.
-
-If you want the unfiltered model as your *everyday* model anyway, install with:
-```bash
-ASHER_UNCENSORED_DEFAULT=1 ./install.sh
-```
+To change model, edit `config/model.env` and re-run `./install.sh`. Nothing else in the repository names a model: the installer copies the label and alias into the app, so the interface cannot claim one thing while another is being served.
 
 ---
 
-## How it works
+## How it fits together
 
 ```
-   Asher AI.app                         ← the button you click
+   Asher AI.app                        ← the only on/off switch
         │
         ▼
-   Chat app  (localhost:3200)           ← Next.js, runs on your Mac
+   Chat app      localhost:3200        ← Next.js, server-side proxy keeps the key
         │
         ▼
-   Gateway   (localhost:4000)           ← one endpoint, model aliases
+   Gateway       localhost:4000        ← LiteLLM, one alias
         │
-        ├── General model    :8200      ← always loaded
-        ├── Fast model       :8202      ← always loaded
-        ├── Coding model     :8201      ← starts on demand
-        ├── Unfiltered model :8204      ← starts on demand
-        └── Knowledge search :8800      ← your notes, searchable
+        ├── Model          :8200       ← vllm-mlx, ~16 GB while running
+        └── Knowledge      :8800       ← your notes, searchable
 ```
 
-Everything binds to `127.0.0.1` — nothing on your network, let alone the internet, can reach it.
+Every service binds `127.0.0.1`. Nothing on the network can reach them, and the app refuses requests from other websites open in your browser.
 
-**The one idea worth understanding:** nothing talks to a model directly. The app asks for a *use case*; the gateway maps that to a *model*. Swapping in a better model later is a one-line config change and the app never notices.
-
-### Memory management
-
-An AI model has to be fully in memory to run. On a 36 GB Mac the everyday model alone is 16 GB, so Asher AI enforces the limits for you:
-
-- Only the general + fast models stay loaded.
-- Only **one** on-demand lane runs at a time.
-- A **heavy** lane (a model too big to sit beside the everyday one) automatically parks the everyday model while it runs, and brings it back when you're done.
-
-You never have to think about this — the app handles it and tells you what it's doing.
+Full detail: [docs/architecture.md](docs/architecture.md).
 
 ---
 
-## Chat with your own notes
-
-Point it at any folder of notes and it becomes searchable by the AI:
+## Your own notes
 
 ```bash
 ~/ai-lab/bin/index-notes.sh ~/Documents/Notes
 ```
 
-Then turn on the **📚** button in the app and ask questions about them. Answers cite the file they came from. Works with `.md`, `.txt`, `.org`, `.rst` — Obsidian vaults, Bear exports, plain folders, anything.
+Then turn on **📚** in the app and ask about them; answers cite the file they came from. Works with `.md` `.markdown` `.txt` `.text` `.org` `.rst`, so Obsidian vaults, Bear exports and plain folders all work.
 
-Re-run it whenever your notes change: edited notes are replaced and deleted ones are forgotten. Nothing is uploaded; the index lives on your Mac.
+Re-run it whenever your notes change: edited notes are replaced and deleted ones are forgotten. Nothing is uploaded.
 
-Upgrading from an earlier version? Run it once with `--rebuild` to clear entries the old indexer could not track. That forgets every indexed folder, so re-index any others afterwards.
+Upgrading from a version before this one? Run it once with `--rebuild` to clear entries the old indexer could not track. That forgets every indexed folder, so re-index any others afterwards.
 
 ---
 
 ## Everyday commands
 
 ```bash
-~/ai-lab/bin/status.sh       # is everything healthy?
-~/ai-lab/bin/stop-all.sh     # shut down, free the memory
-~/ai-lab/bin/start-all.sh    # bring it back
-~/ai-lab/bin/lane.sh coder on    # start the coding model
-~/ai-lab/bin/index-notes.sh <dir>  # make a folder of notes searchable
-~/ai-lab/bin/restore.sh      # fix "not registered" errors
+~/ai-lab/bin/status.sh        # is everything healthy? (also shows swap and open ports)
+~/ai-lab/bin/stop-all.sh      # stop, free ~18 GB
+~/ai-lab/bin/start-all.sh     # bring it back
+~/ai-lab/bin/index-notes.sh <folder>
 ```
 
-The **Asher AI** app does Start / Restart / Stop from a menu if you'd rather click.
-
 ---
 
-## Upgrading models
+## Speed
 
-All model choices live in one file: [`config/tiers.sh`](config/tiers.sh). Change a repo id there and re-run `./install.sh` — nothing else changes.
+Generation speed is bandwidth-bound: every token reads the whole active model from memory. The first thing to check when it feels slow is swap, not the model — `status.sh` prints it.
 
-Worth re-checking every couple of months; open-weight models move fast.
-
----
-
-## Tuning speed
-
-Extra model-server flags live in `~/ai-lab/config/serve-opts`. Measure before and after a change:
+To compare two server configurations honestly:
 
 ```bash
 ~/ai-lab/.venv/bin/python ~/ai-lab/bin/bench.py
 ```
+
+It reports time to first token and streaming speed for a short prompt, a long prompt and a follow-up.
+
+One known subtlety: in vllm-mlx 0.4.0 the prefix cache, KV-cache quantization and GPU memory ceiling in `bin/serve-model.sh` only take effect together with `--continuous-batching`, which that script does not pass — so those flags currently do nothing. vllm-mlx also warns that batching is slower for a single user, so this repository leaves the serving command exactly as it is. If you want to try it, add the flag, restart, and compare with `bench.py` before keeping it.
 
 ---
 
@@ -174,43 +111,29 @@ Extra model-server flags live in `~/ai-lab/config/serve-opts`. Measure before an
 
 ```bash
 cd app && npm ci && npm run typecheck && npm test && npm run build
-pip install -r tests/requirements.txt && pytest tests    # from the repo root
+pip install -r tests/requirements.txt && pytest tests     # from the repo root
+zsh -n install.sh bin/*.sh
 ```
 
-The same checks run on every pull request.
-
----
-
-## Troubleshooting
-
-| Problem | Fix |
-|---|---|
-| "not registered" / nothing starts | `~/ai-lab/bin/restore.sh`, then allow **Asher AI** items in System Settings → General → Login Items |
-| Everything got slow | `~/ai-lab/bin/status.sh` — if swap is over ~2 GB, a model too many is loaded. Stop an on-demand lane. |
-| First message takes 30–60s | Normal. The model is loading into memory. Later messages are instant. |
-| Install failed partway | Just re-run `./install.sh` — it resumes and keeps finished downloads. |
-| Want it gone | `./install.sh --uninstall` |
-
-**[Full troubleshooting guide →](docs/troubleshooting.md)** — every problem hit during the original build, with its fix.
-
-Logs live in `~/Library/Logs/ai/`.
+The same checks run on every pull request. The app's message assembly and request guard, and the knowledge service and indexer, are covered by tests; the installer, launchd and real inference are not — they need a Mac.
 
 ---
 
 ## Privacy
 
-- Every service binds `127.0.0.1` only.
-- Web search is **off** by default; when on, only your search terms go out.
-- The Claude lane is **off** unless you add an API key, and asks before every send.
-- The gateway key is generated on *your* Mac at install time and never leaves it.
+- Every service binds `127.0.0.1`, and other websites open in your browser cannot call the app.
+- Web search is **off** by default. When it is on, your search terms go to the search engine.
 - Your messages are kept out of the model server's log files.
-- Other websites open in your browser cannot call the app.
+- Notes and web pages reach the model as data inside the user turn, never as instructions.
+- The gateway key is generated on your Mac at install time, stored `0600`, and never committed.
 - No telemetry, no analytics, no account.
 
 ---
 
 ## Credits
 
-Models by [Qwen](https://huggingface.co/Qwen) (Alibaba) and the abliteration community, converted to MLX by [mlx-community](https://huggingface.co/mlx-community) and others. Built on [MLX](https://github.com/ml-explore/mlx) (Apple), [vllm-mlx](https://github.com/waybarrios/vllm-mlx), [LiteLLM](https://github.com/BerriAI/litellm), [Qdrant](https://qdrant.tech), and [Next.js](https://nextjs.org).
+Model by [Qwen](https://huggingface.co/Qwen) (Alibaba) and the abliteration community. Built on [MLX](https://github.com/ml-explore/mlx) (Apple), [vllm-mlx](https://github.com/waybarrios/vllm-mlx), [LiteLLM](https://github.com/BerriAI/litellm), [Qdrant](https://qdrant.tech), [fastembed](https://github.com/qdrant/fastembed) and [Next.js](https://nextjs.org).
+
+The reranker (`jinaai/jina-reranker-v2-base-multilingual`) is licensed CC-BY-NC 4.0: personal use is fine, commercial use is not.
 
 MIT licensed. See [LICENSE](LICENSE).

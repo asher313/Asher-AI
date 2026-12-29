@@ -1,8 +1,8 @@
 """
 Asher AI — knowledge service (:8800)
 
-Embedded Qdrant (files on disk, no Docker) + bge-small embeddings on the CPU,
-so it costs no GPU memory.
+Embedded Qdrant (files on disk, no Docker) + bge-small embeddings and a
+cross-encoder reranker, both ONNX on the CPU, so they cost no GPU memory.
 
   POST /ingest  {"docs":[{"id":..., "text":..., "metadata":{...}}]}
                 Replaces everything stored for each doc id.
@@ -13,6 +13,7 @@ so it costs no GPU memory.
 """
 
 import hashlib
+import math
 import os
 import threading
 from typing import Optional
@@ -25,6 +26,7 @@ from qdrant_client.models import (
     MatchAny, MatchValue, PayloadField, PointStruct, VectorParams,
 )
 from fastembed import TextEmbedding
+from fastembed.rerank.cross_encoder import TextCrossEncoder
 
 DATA_DIR = os.environ.get("RAG_DATA_DIR") or os.path.expanduser("~/ai-lab/data/qdrant-local")
 COLLECTION = "vault"
@@ -35,6 +37,8 @@ CHUNK_OVERLAP = 200
 app = FastAPI(title="Asher RAG API")
 client = QdrantClient(path=DATA_DIR)
 embedder = TextEmbedding(model_name=EMBED_MODEL)
+RERANK_MODEL = "jinaai/jina-reranker-v2-base-multilingual"
+reranker = TextCrossEncoder(model_name=RERANK_MODEL)  # ONNX, CPU
 
 # FastAPI runs these handlers on a thread pool; embedded Qdrant is not thread-safe.
 lock = threading.Lock()
@@ -92,7 +96,7 @@ def ingest(req: IngestReq):
             pid = int(hashlib.sha1(f"{doc_id}:{n}".encode()).hexdigest()[:15], 16)
             texts.append(piece)
             points.append((pid, piece, {**doc.metadata, "doc_id": doc_id, "chunk": n}))
-    # Embed first: if that fails, the old version of the note is still searchable.
+    # Embed first: if that fails, the stored version of the note stays searchable.
     vectors = list(embedder.embed(texts)) if texts else []
     doc_ids = list({doc.id for doc in req.docs if doc.id})
     with lock:
@@ -136,8 +140,17 @@ def query(req: QueryReq):
     flt = None
     if req.source:
         flt = Filter(must=[FieldCondition(key="source", match=MatchValue(value=req.source))])
+    # Stage 1: dense retrieval, over-fetch 4x
     with lock:
-        hits = client.query_points(COLLECTION, query=vec, limit=req.top_k, query_filter=flt).points
+        hits = client.query_points(COLLECTION, query=vec, limit=max(req.top_k * 4, 20), query_filter=flt).points
+    # Stage 2: cross-encoder rerank (the biggest free quality lift in RAG)
+    if len(hits) > req.top_k:
+        docs = [h.payload.get("text", "") for h in hits]
+        scores = list(reranker.rerank(req.query, docs))
+        ranked = sorted(zip(hits, scores), key=lambda x: x[1], reverse=True)[: req.top_k]
+        hits = [h for h, s in ranked]
+        for h, s in ranked:
+            h.score = float(1 / (1 + math.exp(-s)))  # sigmoid → 0..1 scale for the UI filter
     return {
         "results": [
             {
@@ -158,4 +171,4 @@ def stats():
     with lock:
         total = client.count(COLLECTION).count
         legacy = client.count(COLLECTION, count_filter=untracked).count
-    return {"chunks": total, "legacy_chunks": legacy, "model": EMBED_MODEL}
+    return {"chunks": total, "legacy_chunks": legacy, "model": EMBED_MODEL, "reranker": RERANK_MODEL}

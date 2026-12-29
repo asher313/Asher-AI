@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Asher Local AI — Claude-style chat with per-use-case model tuning.
+ * Asher AI v3 — Claude-style chat over ONE local model (see lib/usecases.ts).
  *
  * Layout:  [sidebar: conversations] [main: chat column] [drawer: settings]
  * Data:    lib/usecases.ts (defaults) + lib/settings.ts (your overrides)
@@ -12,21 +12,17 @@
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AssistantMessage } from "./AssistantMessage";
 import { useDismiss } from "./useDismiss";
-import { VISIBLE } from "@/lib/usecases";
-import tierInfo from "@/lib/tier.json";
+import { DEFAULT_USE_CASE_ID, MODEL_LABEL, USE_CASES } from "@/lib/usecases";
 import { computeUsage } from "@/lib/context";
 import { SettingsMap, effectiveUseCase, loadSettings, resetUseCase, saveSettings } from "@/lib/settings";
 import { useLocalChat } from "@/lib/useLocalChat";
 import { newId, useConversations } from "@/lib/useConversations";
 
 export default function ChatPage() {
-  // Shown under the wordmark. Derived from the install, so it is true on
-  // whatever Mac this is running on rather than naming one machine.
-  const tierLabel = `${tierInfo.tier} GB · local`;
   const { messages, status, error, send, stop, setMessages } = useLocalChat();
   const { conversations, activeId, setActiveId, upsert, remove } = useConversations();
 
-  const [useCaseId, setUseCaseId] = useState("chat");
+  const [useCaseId, setUseCaseId] = useState(DEFAULT_USE_CASE_ID);
   const [input, setInput] = useState("");
   const [settings, setSettings] = useState<SettingsMap>({});
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -47,12 +43,10 @@ export default function ChatPage() {
   // Chat attachments (📎)
   const [attachments, setAttachments] = useState<{ name: string; text: string; truncated: boolean; totalChars?: number }[]>([]);
   const [projKnowChars, setProjKnowChars] = useState(0);
-  // On-demand lane status (unfiltered / coder)
-  const [lanes, setLanes] = useState<Record<string, boolean>>({});
-  const [laneBusy, setLaneBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const [attachBusy, setAttachBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Live service status (infrastructure truth — polled from /api/health, loopback only)
+  const [health, setHealth] = useState<{ model: boolean; gateway: boolean; knowledge: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const projFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -71,34 +65,15 @@ export default function ChatPage() {
       .then((d) => setSkills(d.skills ?? []))
       .catch(() => {});
     refreshProjects();
-    refreshLanes();
-    const t = setInterval(refreshLanes, 20000); // keep the dots honest
+    const poll = () =>
+      fetch("/api/health", { cache: "no-store" })
+        .then((r) => r.json())
+        .then(setHealth)
+        .catch(() => setHealth({ model: false, gateway: false, knowledge: false }));
+    poll();
+    const t = setInterval(poll, 15000);
     return () => clearInterval(t);
   }, []);
-
-  function refreshLanes() {
-    fetch("/api/lanes")
-      .then((r) => r.json())
-      .then((d) => setLanes(d.lanes ?? {}))
-      .catch(() => {});
-  }
-
-  async function toggleLane(script: string, on: boolean) {
-    setLaneBusy(script);
-    try {
-      const res = await fetch("/api/lanes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lane: script, action: on ? "on" : "off" }),
-      });
-      if (!res.ok) setProblem((await res.json().catch(() => null))?.error ?? "Could not switch models.");
-    } catch {
-      setProblem("Could not reach the app server.");
-    } finally {
-      setLaneBusy(null);
-      refreshLanes();
-    }
-  }
 
   function refreshProjects() {
     fetch("/api/projects")
@@ -210,7 +185,7 @@ export default function ChatPage() {
     pinnedRef.current = true;
     setConvId(c.id);
     setActiveId(c.id);
-    setUseCaseId(VISIBLE.some((u) => u.id === c.useCaseId) ? c.useCaseId : "chat");
+    setUseCaseId(USE_CASES.some((u) => u.id === c.useCaseId) ? c.useCaseId : DEFAULT_USE_CASE_ID);
     setMessages(c.messages);
   }
 
@@ -218,15 +193,7 @@ export default function ChatPage() {
     e.preventDefault();
     let text = input.trim();
     if ((!text && attachments.length === 0) || streaming) return;
-    if (active.cloud && !confirm("⚠️ This sends data to the CLOUD (off this machine). Continue?")) return;
-
-    // On-demand lane not running? Start it automatically rather than erroring.
-    // (Server-side mutual exclusion stops any other on-demand lane first.)
-    if (active.lane && !lanes[active.lane.script]) {
-      setNotice(`Starting ${active.label} — loading model weights, ~30s…`);
-      await toggleLane(active.lane.script, true);
-      setNotice(null);
-    }
+    if (webOn && !confirm("🌐 Web search sends your query to the internet (DuckDuckGo). Continue?")) return;
     // Embed 📎 attachments into the message (like pasting — no server state)
     if (attachments.length) {
       const blocks = attachments
@@ -282,7 +249,7 @@ export default function ChatPage() {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">✦</span> Asher&nbsp;AI
-          <span className="brand-sub">{tierLabel}</span>
+          <span className="brand-sub">{MODEL_LABEL} · local</span>
         </div>
         <button className="new-chat" onClick={newChat}>+ New chat</button>
 
@@ -339,7 +306,14 @@ export default function ChatPage() {
             <p className="conv-empty">No conversations yet</p>
           )}
         </nav>
-        <div className="sidebar-foot">Runs on this Mac. Only 🌐 Web and ☁ Claude send anything out, when you turn them on.</div>
+        <div className="sidebar-foot">
+          <div>
+            <span className={`lane-dot ${health?.model ? "on" : "off"}`} />{" "}
+            {health === null ? "checking…" : health.model ? "model online" : "model offline — open Asher AI"}
+            {health && !health.knowledge && health.model && <> · 📚 off</>}
+          </div>
+          <div>127.0.0.1 only · nothing leaves this Mac unless 🌐 is on</div>
+        </div>
       </aside>
 
       {/* ───────────── Main column ───────────── */}
@@ -388,7 +362,6 @@ export default function ChatPage() {
               <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss">×</button>
             </div>
           )}
-          {notice && <div className="lane-notice" role="status">⏳ {notice}</div>}
           {/* Context-window meter — everything the model will see vs. its 32k limit */}
           <div className={`ctx-meter ${usage.level}`}>
             <div className="ctx-bar">
@@ -452,41 +425,23 @@ export default function ChatPage() {
                 </button>
                 {pickerOpen && (
                   <div className="picker-menu">
-                    {VISIBLE.map((u) => {
-                      const up = u.lane ? lanes[u.lane.script] : undefined;
-                      const busy = u.lane ? laneBusy === u.lane.script : false;
-                      return (
-                        <div key={u.id} className={`picker-row ${u.id === useCaseId ? "active" : ""}`}>
-                          <button
-                            type="button"
-                            className={`picker-item ${u.id === useCaseId ? "active" : ""} ${!u.available ? "disabled" : ""} ${u.restricted ? "restricted" : ""}`}
-                            disabled={!u.available}
-                            onClick={() => { setUseCaseId(u.id); setPickerOpen(false); }}
-                          >
-                            <span className="pi-head">
-                              {u.lane && <span className={`lane-dot ${up ? "on" : "off"}`} title={up ? "running" : "stopped"} />}
-                              {u.icon} {u.label}
-                              {u.cloud && <span className="cloud-badge"> CLOUD</span>}
-                              {u.restricted && <span className="restricted-badge"> NO GUARDRAILS</span>}
-                              {!u.available && <span className="soon"> soon</span>}
-                            </span>
-                            {u.modelName && <span className="pi-model">{u.modelName}</span>}
-                            <span className="pi-desc">{u.description}</span>
-                          </button>
-                          {u.lane && (
-                            <button
-                              type="button"
-                              className={`lane-btn ${up ? "stop" : "start"}`}
-                              disabled={busy}
-                              onClick={(e) => { e.stopPropagation(); toggleLane(u.lane!.script, !up); }}
-                              title={up ? "Stop this model (frees memory)" : "Start this model (~30s to load)"}
-                            >
-                              {busy ? "…" : up ? "Stop" : "Start"}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
+                    {USE_CASES.map((u) => (
+                      <div key={u.id} className={`picker-row ${u.id === useCaseId ? "active" : ""}`}>
+                        <button
+                          type="button"
+                          className={`picker-item ${u.id === useCaseId ? "active" : ""} ${!u.available ? "disabled" : ""}`}
+                          disabled={!u.available}
+                          onClick={() => { setUseCaseId(u.id); setPickerOpen(false); }}
+                        >
+                          <span className="pi-head">
+                            {u.icon} {u.label}
+                            <span className="restricted-badge"> NO GUARDRAILS</span>
+                          </span>
+                          {u.modelName && <span className="pi-model">{u.modelName}</span>}
+                          <span className="pi-desc">{u.description}</span>
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -512,9 +467,9 @@ export default function ChatPage() {
                 className={`tune-btn web-btn ${ragOn ? "on" : ""}`}
                 aria-pressed={ragOn}
                 onClick={() => setRagOn(!ragOn)}
-                title={ragOn ? "Knowledge search ON — answers cite your own notes" : "Knowledge search OFF"}
+                title={ragOn ? "Knowledge retrieval ON — answers cite your indexed notes (local)" : "Knowledge retrieval OFF"}
               >
-                📚 Vault{ragOn ? " ✓" : ""}
+                📚 Knowledge{ragOn ? " ✓" : ""}
               </button>
 
               {/* Skills picker */}
@@ -645,8 +600,6 @@ export default function ChatPage() {
               rows={6}
               value={active.systemPrompt}
               onChange={(e) => updateSetting({ systemPrompt: e.target.value })}
-              disabled={useCaseId === "auto"}
-              placeholder={useCaseId === "auto" ? "Auto mode uses each routed model's own prompt" : ""}
             />
           </label>
 
@@ -671,7 +624,7 @@ export default function ChatPage() {
           <label className="field">
             <span>Max response tokens</span>
             <input
-              type="number" min={64} max={32768} step={64}
+              type="number" min={64} max={16384} step={64}
               value={active.params.maxTokens}
               onChange={(e) => updateSetting({ params: { maxTokens: +e.target.value } })}
             />

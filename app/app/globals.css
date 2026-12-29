@@ -262,7 +262,7 @@ body { background: var(--bg); color: var(--text); font: 15px/1.65 var(--sans); }
 }
 .copy-btn:hover { color: var(--text); background: var(--panel-2); }
 .thinking { color: var(--dim); }
-.lane-notice.problem { display: flex; justify-content: space-between; gap: 10px; color: var(--error); border-color: var(--error); }
+.lane-notice.problem { display: flex; justify-content: space-between; gap: 10px; color: var(--error); border-color: var(--error); background: rgba(229,105,94,.08); }
 .lane-notice.problem button { background: none; border: 0; color: inherit; cursor: pointer; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

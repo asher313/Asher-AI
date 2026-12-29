@@ -2,15 +2,18 @@
  * /api/chat — server-side proxy between the browser and LiteLLM.
  *
  *  1. SECRETS — the LiteLLM master key stays server-side only.
- *  2. POLICY  — validates use case + clamps generation params.
- *  3. ROUTING — resolves "auto" via the fast model, server-side.
+ *  2. POLICY  — validates the use case + clamps generation params.
+ *  3. CONTEXT — skills, project knowledge, 📚 local retrieval, 🌐 web (opt-in).
  *
- * Streaming: LiteLLM answers with SSE; we hand that ReadableStream
- * straight back to the browser — zero re-encoding, zero buffering.
+ * v3: one model, no auto-router, no cloud lane. Streaming: LiteLLM answers with
+ * SSE; we hand that ReadableStream straight back to the browser.
+ *
+ * Message assembly lives in lib/messages.ts: exactly one system message, and
+ * retrieved text inside the user turn as data. See its tests.
  */
 
 import { NextRequest } from "next/server";
-import { getUseCase, ROUTABLE, type UseCase, type GenParams } from "@/lib/usecases";
+import { getUseCase, type GenParams } from "@/lib/usecases";
 import { assembleMessages, gatewayErrorMessage, lastUserText, type ChatMessage, type ContextBlock } from "@/lib/messages";
 import { loadSkillContents } from "@/lib/skills";
 import { buildProjectContext } from "@/lib/projects";
@@ -18,56 +21,18 @@ import { fetchPageText, formatResults, webSearch } from "@/lib/webSearch";
 
 const BASE = process.env.LITELLM_BASE_URL ?? "http://127.0.0.1:4000";
 const KEY = process.env.LITELLM_MASTER_KEY ?? "";
+const RAG_BASE = process.env.RAG_BASE_URL ?? "http://127.0.0.1:8800";
 
 interface Overrides {
   systemPrompt?: string;
   params?: Partial<GenParams>;
-  web?: boolean;       // 🌐 toggle: search the web before answering
-  rag?: boolean;       // 📚 toggle: retrieve from the vault index (:8800)
+  web?: boolean;       // 🌐 toggle: search the web before answering (queries leave the box)
+  rag?: boolean;       // 📚 toggle: retrieve from the local knowledge index (:8800)
   skillIds?: string[]; // active skills from ~/ai-lab/skills
   projectId?: string;  // active project: instructions + knowledge files
 }
 
-const RAG_BASE = process.env.RAG_BASE_URL ?? "http://127.0.0.1:8800";
-
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-/** Ask the tiny fast model to classify the request → pick a use case. */
-async function autoRoute(messages: ChatMessage[]): Promise<UseCase> {
-  const lastUser = [...messages].reverse().find((m) => m.role === "user");
-  const fallback = ROUTABLE.find((u) => u.id === "chat") ?? ROUTABLE[0];
-  if (!lastUser || ROUTABLE.length === 0) return fallback;
-
-  const choices = ROUTABLE.map((u) => u.id).join(" | ");
-  try {
-    const res = await fetch(`${BASE}/v1/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
-      body: JSON.stringify({
-        model: "local-fast",
-        stream: false,
-        max_tokens: 5,
-        temperature: 0,
-        messages: [
-          {
-            role: "system",
-            content:
-              `Classify the user's request into exactly one category: ${choices}. ` +
-              `code = writing/debugging/reviewing code. ` +
-              `fast = trivial factual or one-line answers. ` +
-              `chat = everything else. Reply with only the category word.`,
-          },
-          { role: "user", content: lastUser.content.slice(0, 2000) },
-        ],
-      }),
-    });
-    const data = await res.json();
-    const picked = data.choices?.[0]?.message?.content?.trim().toLowerCase() ?? "";
-    return ROUTABLE.find((u) => u.id === picked) ?? fallback;
-  } catch {
-    return fallback; // router down ≠ chat down
-  }
-}
 
 interface Lookup {
   used: boolean;
@@ -92,7 +57,7 @@ async function searchKnowledge(question: string): Promise<Lookup> {
     const excerpts = results.map((r, i) => `[${i + 1}] (${r.source})\n${r.text}`).join("\n\n");
     return {
       used: true,
-      block: { label, body: `Excerpts from the user's notes. Cite as [n] with the source name.\n\n${excerpts}` },
+      block: { label, body: `Excerpts from the knowledge vault. Cite as [n] with the source name.\n\n${excerpts}` },
     };
   } catch {
     return { used: false, block: { label, body: "The knowledge service did not respond, so no notes were searched." } };
@@ -121,16 +86,9 @@ export async function POST(req: NextRequest) {
     overrides?: Overrides;
   };
 
-  let useCase = getUseCase(useCaseId);
+  const useCase = getUseCase(useCaseId);
   if (!useCase) {
     return Response.json({ error: `Unknown use case: ${useCaseId}` }, { status: 400 });
-  }
-  if (useCase.id === "auto") useCase = await autoRoute(messages);
-  if (!useCase.available) {
-    return Response.json(
-      { error: `"${useCase.label}" isn't installed yet — its backend model isn't being served.` },
-      { status: 400 },
-    );
   }
 
   // Merge + clamp generation params (never trust the client blindly)
@@ -138,16 +96,14 @@ export async function POST(req: NextRequest) {
   const params = {
     temperature: clamp(p.temperature, 0, 2),
     top_p: clamp(p.topP, 0.05, 1),
-    max_tokens: clamp(Math.round(p.maxTokens), 16, 32768),
+    max_tokens: clamp(Math.round(p.maxTokens), 16, 16384),
   };
 
-  // Assemble the system prompt: base + active skills + project context
+  // Assemble the system prompt: base + project context + active skills
   let systemPrompt = overrides?.systemPrompt ?? useCase.systemPrompt;
   if (overrides?.projectId) {
     const projectCtx = await buildProjectContext(overrides.projectId);
-    if (projectCtx) {
-      systemPrompt = (systemPrompt ? systemPrompt + "\n\n" : "") + projectCtx;
-    }
+    if (projectCtx) systemPrompt = (systemPrompt ? systemPrompt + "\n\n" : "") + projectCtx;
   }
   if (overrides?.skillIds?.length) {
     const skillText = await loadSkillContents(overrides.skillIds);
@@ -159,7 +115,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // 📚 / 🌐 lookups are independent, so run them together. Each ALWAYS yields a
+  // Both lookups are independent, so run them together. Each ALWAYS returns a
   // block while its toggle is on, so the model is told the true state.
   const question = lastUserText(messages);
   const [rag, web] = await Promise.all([
@@ -172,12 +128,7 @@ export async function POST(req: NextRequest) {
   const upstream = await fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
-    body: JSON.stringify({
-      model: useCase.alias,
-      messages: finalMessages,
-      ...params,
-      stream: true,
-    }),
+    body: JSON.stringify({ model: useCase.alias, messages: finalMessages, ...params, stream: true }),
     // Pressing Stop closes the browser request; pass that on so the model stops
     // generating instead of finishing a reply nobody will read.
     signal: req.signal,
@@ -186,15 +137,15 @@ export async function POST(req: NextRequest) {
   if (upstream instanceof Error) {
     if (req.signal.aborted) return new Response(null, { status: 499 });
     return Response.json(
-      { error: "The gateway isn't running. Open the Asher AI app and choose Start." },
+      { error: "The gateway isn't running. Open Asher AI.app and choose Start." },
       { status: 502 },
     );
   }
 
   if (!upstream.ok || !upstream.body) {
     const detail = await upstream.text().catch(() => "");
-    // Fail closed on purpose — never silently answer from a different model
-    // than the one the UI names.
+    // Fail closed: there is exactly one model. If it isn't up, say so — never
+    // silently answer from somewhere else.
     return Response.json({ error: gatewayErrorMessage(upstream.status, detail, useCase) }, { status: 502 });
   }
 
@@ -204,7 +155,7 @@ export async function POST(req: NextRequest) {
       "Cache-Control": "no-cache",
       "x-routed-usecase": useCase.id,
       "x-routed-model": useCase.alias,
-      "x-cloud": useCase.cloud ? "1" : "0",
+      "x-cloud": "0",
       "x-web": web?.used ? "1" : "0",
       "x-rag": rag?.used ? "1" : "0",
     },

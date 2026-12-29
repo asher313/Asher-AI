@@ -6,12 +6,9 @@
  * measured against the server's context window, BEFORE you hit send.
  */
 
-/**
- * The server's context window, chosen at install time by config/tiers.sh.
- * Smaller Macs get a smaller window so the KV cache never pushes them to swap.
- */
-import tier from "./tier.json";
-export const CONTEXT_TOKENS: number = tier.contextTokens ?? 32768;
+/** Written by install.sh from config/model.env, so it cannot drift. */
+export { CONTEXT_TOKENS } from "./usecases";
+import { CONTEXT_TOKENS } from "./usecases";
 
 export const estimateTokens = (chars: number) => Math.ceil(chars / 4);
 
@@ -58,7 +55,7 @@ export function computeUsage(u: UsageInput): Usage {
     level = "warn";
     message =
       "Attached document exceeds the attachment limit — only its beginning is included. " +
-      "For full-document questions, add it to your knowledge base and use 📚 instead.";
+      "For full-document questions, add it to the vault index and use 📚 instead.";
   }
   if (pct >= 100) {
     level = "over";
