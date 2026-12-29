@@ -112,6 +112,13 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 step "Checking your hardware"
 
+# A single-model setup (config/model.env) uses the same folder, service names and
+# ports. Installing over it would replace its scripts and app without asking.
+if [[ -f "$LAB/config/model.env" ]]; then
+  die "$LAB holds a single-model setup (config/model.env) that this installer
+    would overwrite. Move or rename that folder first if you want to replace it."
+fi
+
 ARCH="$(uname -m)"
 [[ "$ARCH" == "arm64" ]] || die "Asher AI requires an Apple Silicon Mac (M1 or newer).
     This Mac reports '$ARCH'. Intel Macs cannot run the MLX inference engine."
@@ -228,7 +235,9 @@ ok "uv $($UV --version 2>/dev/null | awk '{print $2}')"
 #  3. FOLDERS
 # ─────────────────────────────────────────────────────────────────────────────
 step "Creating the workspace"
+umask 077   # logs, notes and chats are private to this account
 mkdir -p "$LAB"/{bin,app,apps,servers/litellm,rag,skills,projects,data,agents} "$LOGDIR" "$LA"
+chmod 700 "$LOGDIR"
 ok "$LAB"
 ok "$LOGDIR"
 
@@ -389,11 +398,12 @@ ok "App built"
 
 # RAG service + helper scripts
 cp "$REPO_DIR/rag/app.py" "$LAB/rag/app.py"
-cp "$REPO_DIR"/bin/*.sh "$LAB/bin/" 2>/dev/null || true
+cp "$REPO_DIR"/bin/*.sh "$REPO_DIR"/bin/*.py "$LAB/bin/" 2>/dev/null || true
 chmod +x "$LAB"/bin/*.sh 2>/dev/null || true
 mkdir -p "$LAB/config"
 # Record which on-demand lanes are "heavy" (too large to run beside the general
 # model). bin/lane.sh reads this to know when it must park the general model.
+[[ -f "$LAB/config/serve-opts" ]] || cp "$REPO_DIR/config/serve-opts" "$LAB/config/serve-opts"
 : > "$LAB/config/heavy-lanes"
 (( UNCENSORED_HEAVY )) && [[ -n "$UNCENSORED_MODEL" ]] && print -r -- "unfiltered" >> "$LAB/config/heavy-lanes"
 (( ${CODER_HEAVY:-0} )) && [[ -n "$CODER_MODEL" ]] && print -r -- "coder" >> "$LAB/config/heavy-lanes"
@@ -427,25 +437,20 @@ EOF
 }
 
 V="$VENV/bin"
-# Performance flags, all supported by vllm-mlx:
-#   --enable-prefix-cache : re-used prompts skip prefill (huge for long chats)
-#   --tool-call-parser    : native structured tool calls (needed by Agent mode)
-#   --kv-cache-quantization: halves KV memory at long context
-SERVE_OPTS="--enable-prefix-cache --kv-cache-quantization --kv-cache-quantization-bits 8"
-
+# bin/serve.sh wraps every model server; tuning flags live in config/serve-opts.
 write_plist vllm-general \
-  "exec $V/vllm-mlx serve $GENERAL_MODEL --port 8200 --host 127.0.0.1 $SERVE_OPTS $GENERAL_EXTRA_OPTS" true
+  "exec $LAB/bin/serve.sh $GENERAL_MODEL 8200 $GENERAL_EXTRA_OPTS" true
 if [[ -n "$FAST_MODEL" ]]; then
   write_plist vllm-fast \
-    "exec $V/vllm-mlx serve $FAST_MODEL --port 8202 --host 127.0.0.1 $SERVE_OPTS $FAST_EXTRA_OPTS" true
+    "exec $LAB/bin/serve.sh $FAST_MODEL 8202 $FAST_EXTRA_OPTS" true
 fi
 if [[ -n "$CODER_MODEL" ]]; then
   write_plist vllm-coder \
-    "exec $V/vllm-mlx serve $CODER_MODEL --port 8201 --host 127.0.0.1 $SERVE_OPTS" false
+    "exec $LAB/bin/serve.sh $CODER_MODEL 8201" false
 fi
 if [[ -n "$UNCENSORED_MODEL" ]]; then
   write_plist vllm-unfiltered \
-    "exec $V/vllm-mlx serve $UNCENSORED_MODEL --port 8204 --host 127.0.0.1 $SERVE_OPTS" false
+    "exec $LAB/bin/serve.sh $UNCENSORED_MODEL 8204" false
 fi
 write_plist litellm \
   "set -a; source $LAB/servers/litellm/.env; set +a; exec $V/litellm --config $LAB/servers/litellm/config.yaml --port 4000 --host 127.0.0.1" true

@@ -1,0 +1,9 @@
+# Extra flags for every vllm-mlx server. Restart Asher AI after editing.
+#
+# In vllm-mlx 0.4.0 the prefix cache, KV-cache quantization and the GPU memory
+# limit only take effect together with --continuous-batching. Without it they are
+# accepted and silently ignored. vllm-mlx also says batching is slower for a
+# single user, so it is off here. Measure on your Mac with bin/bench.py, then
+# remove the # below if it wins:
+#
+# --continuous-batching --enable-prefix-cache --kv-cache-quantization --gpu-memory-utilization 0.70
